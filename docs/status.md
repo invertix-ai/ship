@@ -16,6 +16,11 @@ Last updated 2026-11-27.
   stopped, warm resume in about 40 ms with memory kept, in-sandbox API access with the
   sandbox-bound key through `ship.internal`, cold resume from the stop snapshot, fork,
   saved snapshot and start from it, lifecycle events, delete with deletion operations.
+* **Clients against real VMs** (`test/e2e/clients_test.go`): the PTY WebSocket (resize, exit
+  code), a real OpenSSH client through `ship ssh-proxy` and the SSH tunnel, the `ship` CLI
+  (login, new, exec, scp, host, snapshot, fork, list, delete), `ship mcp` over stdio
+  (tools/list, sandbox_list, exec), and the Python SDK (create, exec, files, stream, stop,
+  resume, fork, delete). The TypeScript SDK passes the same script against shipd with the fake driver.
 * **Guest agent** inside a privileged Ubuntu 24.04 container: every endpoint, user switching,
   PTY, forward, agent restart with process adoption, desktop start, input and screenshot.
 
@@ -35,5 +40,5 @@ Last updated 2026-11-27.
   built and tested by `.github/workflows/vm-image.yml` on GitHub runners.
 * x86_64 nested virtualization, public IPv6 from a real /64, the reflink storage backend on
   XFS/Btrfs, `deploy/install.sh` on a real bare-metal server.
-* Desktop streaming, the SSH tunnel and the PTY against a real VM.
+* Desktop streaming against a real VM (needs the full image).
 * Flags for pi, prime, kimi and mistral harnesses (written from docs, not run).
