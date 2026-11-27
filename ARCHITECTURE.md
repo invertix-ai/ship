@@ -1,0 +1,82 @@
+# Ship architecture
+
+Ship is an open-source, self-hostable agent sandbox platform. Each sandbox is a full
+Ubuntu machine (root, systemd, Docker, SSH, desktop) that you can stop, resume and fork,
+driven from a CLI, SDKs, a REST API, or MCP. It is designed to run on one cheap bare-metal
+server and scale out to more.
+
+The public API is shape-compatible with boat.dev's v1 API where practical (same paths,
+same camelCase field names, same `{ok, type, ...}` envelope), so existing integrations can
+switch by changing the base URL.
+
+## Binaries
+
+| Binary | Where it runs | Job |
+| - | - | - |
+| `shipd` | the host (bare metal or a dev laptop) | control plane: REST API, auth, scheduler, lifecycle, snapshots, edge proxy for public URLs and desktop, SSH tunnel, integrated agents, AI proxy, webhooks, OTel, dashboard. Also the node runtime (drives VMs or containers). |
+| `ship` | your laptop, CI, or an agent | CLI that mirrors the API. `ship mcp` is a stdio MCP server. |
+| `ship-agent` | inside every sandbox | guest agent: exec, PTY, files, processes, command history, port forwarding, desktop and computer-use helpers. |
+
+## Layout
+
+```
+cmd/shipd        cmd/ship        cmd/ship-agent
+pkg/api          public REST types (shared by server, Go client, CLI, MCP)
+pkg/client       Go client for the public API
+pkg/agentapi     guest agent protocol types
+internal/server  HTTP handlers, middleware (auth, rate limit, idempotency, envelope)
+internal/store   SQLite persistence
+internal/core    domain services (sandboxes, snapshots, envs, keys, orgs, limits, usage)
+internal/agents  integrated coding-agent harnesses (prompt, steer, interrupt, events)
+internal/aiproxy AI credentials proxy (real keys never enter a sandbox)
+internal/edge    public URL reverse proxy, desktop, raw TCP ports, SSH tunnel
+internal/runtime Driver interface; runtime/docker (dev, macOS) and runtime/cloudhypervisor (prod)
+internal/storage zfs and reflink disk backends for cloudhypervisor
+internal/netpol  nftables + DNS allow-list proxy for cloudhypervisor
+internal/agentclient  Go client for the guest agent
+internal/guest   guest agent implementation
+internal/cli     CLI commands        internal/mcp  MCP tools (stdio + HTTP)
+sdk/python  sdk/typescript   images/sandbox   deploy/   docs/   web/   skills/
+```
+
+## Request path
+
+```
+client --HTTPS--> Caddy (TLS) --> shipd :8080
+   api.<domain>/api/v1/...        -> internal/server
+   <sub>-<port>.<hostDomain>      -> internal/edge -> agent /v1/forward -> 127.0.0.1:<port> in sandbox
+shipd --(vsock | TCP)--> ship-agent  (HTTP/1.1, bearer agent token)
+```
+
+Every call that touches the inside of a sandbox (exec, files, processes, forward, PTY)
+goes through the guest agent. Drivers only provide a way to dial the agent
+(`Driver.DialAgent`), so the edge proxy, SSH tunnel and exec code are driver independent.
+
+## Runtime drivers
+
+`runtime.Driver` (internal/runtime/driver.go) owns machines, disks, snapshots, network.
+
+* **cloudhypervisor** (production, Linux + /dev/kvm). One Cloud Hypervisor process per
+  sandbox, booting the Ubuntu image with EFI firmware. Disk = ZFS zvol cloned from the base
+  image (or reflink raw file on XFS/Btrfs). Snapshot every minute (`zfs snapshot`, crash
+  consistent) and at stop (after guest `sync` + `vm.pause`). Fork = `zfs clone`. Stop keeps
+  the paused VM for 10 minutes so a quick resume keeps memory and processes. Networking:
+  one TAP per VM with a /30, NAT out, per-sandbox nftables chains, DNS allow-list proxy,
+  optional public IPv6 from the host /64. Nested virtualization is passed through.
+* **docker** (development, CI, macOS). One privileged systemd container per sandbox from the
+  `ship-sandbox` image. Snapshot = `docker commit`. Network policy is best effort.
+
+## Lifecycle
+
+States (API names): `provisioning` -> `ready`/`idle` (`running` while an agent prompt runs) ->
+`archiving` -> `archived` (stopped) ; `error`; deleted. Auto-stop defaults to 1 h after create
+or resume (`ttlSeconds`, `null` = never). Stopped disks are kept 14 days by default.
+
+## Security model
+
+* Sandboxes are VMs (KVM). Network policy is enforced on the host, outside the guest.
+* API keys are hashed (sha256) at rest. Credentials (AI keys, GitHub tokens, secret files)
+  are encrypted with a master key (AES-256-GCM).
+* Sandboxes receive a sandbox-bound API key (can only act on their own sandbox) and an AI
+  proxy token instead of real provider keys.
+* Public URLs are token gated unless made public. Webhooks are HMAC-SHA256 signed.

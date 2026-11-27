@@ -1,0 +1,9 @@
+bin/
+*.test
+/data/
+.ship/
+node_modules/
+__pycache__/
+*.pyc
+dist/
+.venv/
