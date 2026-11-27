@@ -202,13 +202,9 @@ func runServe(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	}
 	wh.Start()
 	tel.Start()
-	docs := cfg.DocsDir
-	if docs == "" {
-		if st, err := os.Stat("docs"); err == nil && st.IsDir() {
-			docs, _ = filepath.Abs("docs")
-		}
-	}
-	srv := server.New(server.Options{Core: c, Logger: log, Dashboard: web.Handler(), Telemetry: tel, DocsDir: docs})
+	// Docs come from the copy embedded in the binary; docsDir (SHIP_DOCS_DIR) overrides it
+	// for development.
+	srv := server.New(server.Options{Core: c, Logger: log, Dashboard: web.Handler(), Telemetry: tel, DocsDir: cfg.DocsDir})
 	hs := &http.Server{Addr: cfg.Listen, Handler: srv.Handler(), ReadHeaderTimeout: 30 * time.Second, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn)}
 	errCh := make(chan error, 1)
 	go func() { errCh <- hs.ListenAndServe() }()

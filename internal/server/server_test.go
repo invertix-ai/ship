@@ -528,3 +528,58 @@ func TestTLSAsk(t *testing.T) {
 		}
 	}
 }
+
+func TestDocsAndRemoteMCP(t *testing.T) {
+	c := setup(t)
+	for path, want := range map[string]string{"/llms.txt": "text/plain", "/docs/": "text/plain", "/docs/cli": "text/markdown", "/docs/cli.md": "text/markdown"} {
+		resp, err := http.Get(c.srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), want) || len(b) == 0 {
+			t.Errorf("%s: %d %s %d bytes", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(b))
+		}
+	}
+	for _, p := range []string{"/docs/../../etc/passwd", "/docs/..%2f..%2fetc/passwd", "/docs/%2e%2e/%2e%2e/etc/passwd"} {
+		resp, _ := http.Get(c.srv.URL + p)
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if strings.Contains(string(b), "root:") {
+			t.Errorf("path traversal via %s", p)
+		}
+	}
+	sb := c.create(api.CreateSandboxRequest{Name: "mcp-remote"})
+	rpc := func(key string, id int, method string, params any) (int, string) {
+		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+		req, _ := http.NewRequest("POST", c.srv.URL+"/mcp", bytes.NewReader(b))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		if key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		out, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(out)
+	}
+	if st, _ := rpc("", 1, "tools/list", map[string]any{}); st != 401 {
+		t.Fatalf("mcp without key: %d", st)
+	}
+	init := map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "t", "version": "1"}}
+	if st, b := rpc(c.key, 1, "initialize", init); st != 200 || !strings.Contains(b, "serverInfo") {
+		t.Fatalf("initialize %d %s", st, b)
+	}
+	st, b := rpc(c.key, 2, "tools/call", map[string]any{"name": "sandbox_list", "arguments": map[string]any{}})
+	if st != 200 || !strings.Contains(b, sb.ID) {
+		t.Fatalf("sandbox_list %d %s", st, b)
+	}
+	st, b = rpc(c.key, 3, "tools/call", map[string]any{"name": "exec", "arguments": map[string]any{"id": sb.ID, "command": "echo remote-mcp"}})
+	if st != 200 || !strings.Contains(b, "remote-mcp") {
+		t.Fatalf("exec %d %s", st, b)
+	}
+}

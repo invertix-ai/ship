@@ -136,6 +136,7 @@ bedrock. With the proxy on, sandboxes get placeholders and real keys never enter
 		}
 		return map[string]any{"event": "deleted", "profile": args[0]}, func() { a.printf("deleted %s\n", args[0]) }, nil
 	})
+	prm.Flags().BoolP("yes", "y", false, "accepted for scripts; this command does not ask")
 	pdef := run("default <profile>", "Make a profile the default", "ship ai profile default work", cobra.ExactArgs(1), func(ctx context.Context, c *client.Client, args []string) (any, func(), error) {
 		t := true
 		r, err := c.UpdateCredentialProfile(ctx, args[0], &api.UpdateProfileRequest{IsDefault: &t})

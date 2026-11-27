@@ -146,7 +146,7 @@ ssh -i ~/.ssh/id_ed25519 -o HostKeyAlias=<id> -o UserKnownHostsFile=~/.config/sh
 | Command | What it does |
 | - | - |
 | `ship snapshot <id> <name>` | Save a sandbox as a named snapshot (`ship new --from <name>`). |
-| `ship snapshot list` / `rm <name>` | Saved snapshots. |
+| `ship snapshot list` / `rm <name> --yes` | Saved snapshots (`rm` asks on a terminal; needs `--yes` otherwise). |
 | `ship snapshot share <name>` / `shares <name>` / `unshare <name> <share-id>` | Share codes (`shc_...`, shown once). |
 | `ship snapshot latest [id]` / `tree <snapshot-id>` / `pull <snapshot-id> -o dir [--path p]` | Automatic snapshots: newest, file list, download. |
 | `ship snapshot delete <snapshot-id...> --yes` | `--all` to delete every snapshot of the given sandboxes. |

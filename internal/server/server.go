@@ -10,15 +10,17 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
+	"path"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/VishiATChoudhary/ship/docs"
 	"github.com/VishiATChoudhary/ship/internal/core"
 	"github.com/VishiATChoudhary/ship/internal/edge"
 	"github.com/VishiATChoudhary/ship/internal/store"
@@ -382,27 +384,39 @@ func pageInfo(next string, limit int) api.PageInfo {
 
 // ---------- docs ----------
 
+// serveDocs serves /llms.txt and /docs/* from DocsDir when set (development), else from the
+// copy embedded in the binary. /docs/ is llms.txt; /docs/cli and /docs/cli.md are cli.md.
 func (s *Server) serveDocs(w http.ResponseWriter, r *http.Request) {
-	if s.docsDir == "" {
-		http.NotFound(w, r)
-		return
-	}
 	rel := strings.TrimPrefix(r.URL.Path, "/docs")
-	if r.URL.Path == "/llms.txt" {
+	if r.URL.Path == "/llms.txt" || rel == "" || rel == "/" {
 		rel = "/llms.txt"
 	}
-	clean := filepath.Clean("/" + rel)
-	p := filepath.Join(s.docsDir, clean)
-	if st, err := os.Stat(p); err == nil && st.IsDir() {
-		p = filepath.Join(p, "index.md")
+	rel = strings.TrimPrefix(path.Clean("/"+rel), "/")
+	var fsys fs.FS = docs.FS
+	if s.docsDir != "" {
+		fsys = os.DirFS(s.docsDir)
 	}
-	if _, err := os.Stat(p); err != nil && !strings.HasSuffix(p, ".md") {
-		if _, err2 := os.Stat(p + ".md"); err2 == nil {
-			p += ".md"
+	name := rel
+	if st, err := fs.Stat(fsys, name); err != nil || st.IsDir() {
+		if _, err := fs.Stat(fsys, name+".md"); err == nil {
+			name += ".md"
+		} else if _, err := fs.Stat(fsys, path.Join(name, "index.md")); err == nil {
+			name = path.Join(name, "index.md")
+		} else {
+			s.writeErr(w, r, core.NotFound("page "+rel))
+			return
 		}
 	}
-	if strings.HasSuffix(p, ".md") || strings.HasSuffix(p, ".txt") {
+	b, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		s.writeErr(w, r, core.NotFound("page "+rel))
+		return
+	}
+	if strings.HasSuffix(name, ".md") {
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	} else {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	}
-	http.ServeFile(w, r, p)
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_, _ = w.Write(b)
 }

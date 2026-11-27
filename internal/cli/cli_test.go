@@ -396,3 +396,21 @@ func TestHelpers(t *testing.T) {
 		t.Error("remotePath")
 	}
 }
+
+func TestSnapshotRmYes(t *testing.T) {
+	e := newEnv(t)
+	e.f.handle("DELETE /api/v1/saved-snapshots/web-stack", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, 202, api.DeletionResponse{Envelope: api.Envelope{OK: true, Type: "snapshot.deleting"}})
+	})
+	if r := e.run("snapshot", "rm", "web-stack", "--yes"); r.code != 0 {
+		t.Fatalf("with --yes: %+v", r)
+	}
+	if r := e.run("snapshot", "rm", "web-stack"); r.code != 2 {
+		t.Fatalf("without --yes, not interactive: exit %d", r.code)
+	}
+	for _, args := range [][]string{{"env", "rm", "x", "--yes", "--help"}, {"webhook", "remove", "x", "-y", "--help"}, {"api-key", "revoke", "x", "--yes", "--help"}, {"ai", "profile", "rm", "x", "--yes", "--help"}} {
+		if r := e.run(args...); r.code != 0 {
+			t.Errorf("%v: --yes not accepted: %s", args, r.stderr)
+		}
+	}
+}

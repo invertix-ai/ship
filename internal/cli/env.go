@@ -140,6 +140,7 @@ running sandboxes keep their version until "ship env upgrade".`,
 			a.printf("upgraded %d (%d live, %d stopped), %d failed\n", r.Upgraded, r.UpgradedLive, r.UpgradedStopped, r.Failed)
 		}, nil
 	})
+	rm.Flags().BoolP("yes", "y", false, "accepted for scripts; this command does not ask")
 	upgrade.Flags().StringArrayVar(&sandboxes, "sandbox", nil, "only this sandbox (repeatable); default: all")
 	setVar := withEnv("set-var <env> KEY=VALUE", "Set a variable", "ship env set-var staging STRIPE_KEY=sk_test_123", 2, func(ctx context.Context, c *client.Client, id string, args []string) (any, func(), error) {
 		k, v, ok := strings.Cut(args[0], "=")

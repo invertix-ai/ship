@@ -2,6 +2,9 @@ package server
 
 import (
 	"net/http"
+	"net/http/httptest"
+
+	"github.com/VishiATChoudhary/ship/internal/mcp"
 
 	"github.com/VishiATChoudhary/ship/pkg/api"
 )
@@ -26,7 +29,13 @@ func (s *Server) routes() {
 	pub("PUT "+b+"/signed/{token}", s.handleSignedPut)
 	m.HandleFunc("GET /internal/tls-ask", s.handleTLSAsk)
 	m.HandleFunc("GET /llms.txt", s.serveDocs)
+	m.HandleFunc("GET /docs", s.serveDocs)
 	m.HandleFunc("GET /docs/", s.serveDocs)
+	// Remote MCP (streamable HTTP). Auth: Authorization: Bearer <ship api key>; the tools
+	// call this API in-process with that key.
+	mcpH := mcp.NewHTTPHandler(s.c.PublicURL(), &mcp.HTTPOptions{HTTPClient: &http.Client{Transport: loopback{s}}})
+	m.Handle("/mcp", mcpH)
+	m.Handle("/mcp/", mcpH)
 
 	// Account, auth, orgs.
 	h("POST "+b+"/auth/logout", s.handleLogout)
@@ -208,4 +217,19 @@ func (s *Server) routes() {
 		}
 		s.web.ServeHTTP(w, r)
 	})
+}
+
+// loopback serves API requests made by in-process clients (the MCP handler) without a
+// network round trip.
+type loopback struct{ s *Server }
+
+func (l loopback) RoundTrip(req *http.Request) (*http.Response, error) {
+	r := req.Clone(req.Context())
+	r.RemoteAddr = "127.0.0.1:0"
+	r.RequestURI = req.URL.RequestURI()
+	rec := httptest.NewRecorder()
+	l.s.serveAPI(rec, r)
+	resp := rec.Result()
+	resp.Request = req
+	return resp, nil
 }

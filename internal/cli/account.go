@@ -111,6 +111,7 @@ func (a *App) cmdAPIKey() *cobra.Command {
 			}
 			return map[string]any{"event": "revoked", "id": args[0]}, func() { a.printf("revoked %s\n", args[0]) }, nil
 		})
+	revoke.Flags().BoolP("yes", "y", false, "accepted for scripts; this command does not ask")
 	usage := a.simpleCmd("usage <id>", "30-day requests and resources created by a key", cobra.ExactArgs(1), []string{"ship api-key usage key_123"},
 		func(ctx context.Context, c *client.Client, args []string) (any, func(), error) {
 			u, err := c.APIKeyUsage(ctx, args[0])
@@ -192,6 +193,7 @@ func (a *App) cmdWebhook() *cobra.Command {
 			return map[string]any{"event": "deleted", "id": args[0]}, func() { a.printf("deleted %s\n", args[0]) }, nil
 		})
 	remove.Aliases = []string{"rm", "delete"}
+	remove.Flags().BoolP("yes", "y", false, "accepted for scripts; this command does not ask")
 	rotate := a.simpleCmd("rotate <id>", "Replace the signing secret (shown once)", cobra.ExactArgs(1), []string{"ship webhook rotate wh_123"},
 		func(ctx context.Context, c *client.Client, args []string) (any, func(), error) {
 			r, err := c.RotateWebhookSecret(ctx, args[0])
