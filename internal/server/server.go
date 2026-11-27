@@ -38,7 +38,23 @@ type Options struct {
 	Dashboard http.Handler // web.Handler(); nil = none
 	Telemetry TelemetryTester
 	DocsDir   string
+	// Routes are extra endpoints from integrations (Ship CI, OAuth).
+	Routes []Route
+	// MCPAuthenticate, when set, is the WWW-Authenticate value of a 401 from /mcp (OAuth
+	// resource metadata, so MCP clients can sign in).
+	MCPAuthenticate string
 }
+
+// Route is an extra endpoint. Exactly one of Public (no Ship auth) and Authed is set.
+// Pattern is a ServeMux pattern such as "GET /api/v1/ci".
+type Route struct {
+	Pattern string
+	Public  http.Handler
+	Authed  func(w http.ResponseWriter, r *http.Request, p *core.Principal) error
+}
+
+// WriteJSON writes v with status (for Route handlers).
+func WriteJSON(w http.ResponseWriter, status int, v any) { writeJSON(w, status, v) }
 
 type Server struct {
 	c       *core.Core
@@ -48,13 +64,15 @@ type Server struct {
 	web     http.Handler
 	tel     TelemetryTester
 	docsDir string
+	extra   []Route
+	mcpAuth string
 }
 
 func New(o Options) *Server {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
-	s := &Server{c: o.Core, log: o.Logger, mux: http.NewServeMux(), edge: edge.New(o.Core, o.Logger), web: o.Dashboard, tel: o.Telemetry, docsDir: o.DocsDir}
+	s := &Server{c: o.Core, log: o.Logger, mux: http.NewServeMux(), edge: edge.New(o.Core, o.Logger), web: o.Dashboard, tel: o.Telemetry, docsDir: o.DocsDir, extra: o.Routes, mcpAuth: o.MCPAuthenticate}
 	s.routes()
 	return s
 }

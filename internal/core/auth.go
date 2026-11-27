@@ -36,12 +36,13 @@ const (
 	ActKeysManage       = "keys.manage"
 	ActWebhooksManage   = "webhooks.manage"
 	ActAccountRead      = "account.read"
+	ActAccountAdmin     = "account.admin" // account-wide settings (Ship CI connect, public repos)
 	ActAll              = "*"
 )
 
 var AllActions = []string{ActSandboxRead, ActSandboxCreate, ActSandboxLifecycle, ActSandboxDelete, ActSandboxExec,
 	ActAgentPrompt, ActNetworkWrite, ActSnapshotRead, ActSnapshotWrite, ActEnvRead, ActEnvWrite, ActCredRead,
-	ActCredWrite, ActKeysManage, ActWebhooksManage, ActAccountRead}
+	ActCredWrite, ActKeysManage, ActWebhooksManage, ActAccountRead, ActAccountAdmin}
 
 var Presets = map[string][]string{
 	"full":     {ActAll},

@@ -21,6 +21,7 @@ import (
 
 	"github.com/VishiATChoudhary/ship/internal/config"
 	"github.com/VishiATChoudhary/ship/internal/core"
+	"github.com/VishiATChoudhary/ship/internal/core/wire"
 	"github.com/VishiATChoudhary/ship/internal/server"
 	"github.com/VishiATChoudhary/ship/internal/store"
 	"github.com/VishiATChoudhary/ship/internal/telemetry"
@@ -204,7 +205,16 @@ func runServe(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
 	tel.Start()
 	// Docs come from the copy embedded in the binary; docsDir (SHIP_DOCS_DIR) overrides it
 	// for development.
-	srv := server.New(server.Options{Core: c, Logger: log, Dashboard: web.Handler(), Telemetry: tel, DocsDir: cfg.DocsDir})
+	oauthSrv, routes := wire.NewOAuth(c, log)
+	ciSvc, ciRoutes, err := wire.NewCI(c, wire.CIOptions{AppID: cfg.CI.GitHubAppID, AppSlug: cfg.CI.GitHubAppSlug,
+		PrivateKeyFile: cfg.CI.GitHubAppPrivateKeyFile, WebhookSecret: cfg.CI.WebhookSecret}, log)
+	if err != nil {
+		return err
+	}
+	routes = append(routes, ciRoutes...)
+	go ciSvc.Run(ctx)
+	srv := server.New(server.Options{Core: c, Logger: log, Dashboard: web.Handler(), Telemetry: tel, DocsDir: cfg.DocsDir,
+		Routes: routes, MCPAuthenticate: oauthSrv.WWWAuthenticate()})
 	hs := &http.Server{Addr: cfg.Listen, Handler: srv.Handler(), ReadHeaderTimeout: 30 * time.Second, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn)}
 	errCh := make(chan error, 1)
 	go func() { errCh <- hs.ListenAndServe() }()

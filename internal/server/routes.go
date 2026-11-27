@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 
+	"github.com/VishiATChoudhary/ship/internal/core"
 	"github.com/VishiATChoudhary/ship/internal/mcp"
 
 	"github.com/VishiATChoudhary/ship/pkg/api"
@@ -34,8 +35,27 @@ func (s *Server) routes() {
 	// Remote MCP (streamable HTTP). Auth: Authorization: Bearer <ship api key>; the tools
 	// call this API in-process with that key.
 	mcpH := mcp.NewHTTPHandler(s.c.PublicURL(), &mcp.HTTPOptions{HTTPClient: &http.Client{Transport: loopback{s}}})
+	if s.mcpAuth != "" {
+		inner := mcpH
+		mcpH = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if bearer(r) == "" {
+				w.Header().Set("WWW-Authenticate", s.mcpAuth)
+				s.writeErr(w, r, core.Errf(401, "unauthorized", "sign in with OAuth or send Authorization: Bearer <ship api key>"))
+				return
+			}
+			inner.ServeHTTP(w, r)
+		})
+	}
 	m.Handle("/mcp", mcpH)
 	m.Handle("/mcp/", mcpH)
+
+	for _, rt := range s.extra {
+		if rt.Public != nil {
+			m.Handle(rt.Pattern, rt.Public)
+		} else {
+			m.HandleFunc(rt.Pattern, s.authed(rt.Authed))
+		}
+	}
 
 	// Account, auth, orgs.
 	h("POST "+b+"/auth/logout", s.handleLogout)

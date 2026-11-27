@@ -83,6 +83,18 @@ type Config struct {
 	RawPortRange string `yaml:"rawPortRange"`
 	// TrustProxy makes shipd honor X-Forwarded-For / X-Forwarded-Proto (behind Caddy).
 	TrustProxy bool `yaml:"trustProxy"`
+	// CI configures Ship CI (GitHub Actions runners on sandboxes).
+	CI CI `yaml:"ci"`
+}
+
+// CI holds the GitHub App of Ship CI. Everything is optional: without an App, repos can
+// still be connected with a personal access token.
+type CI struct {
+	GitHubAppID             int64  `yaml:"githubAppID"`
+	GitHubAppSlug           string `yaml:"githubAppSlug"`
+	GitHubAppPrivateKeyFile string `yaml:"githubAppPrivateKeyFile"`
+	// WebhookSecret of the App; default: derived from the master key.
+	WebhookSecret string `yaml:"webhookSecret"`
 }
 
 // DefaultSizes are the machine types offered when the config has none.
@@ -129,20 +141,23 @@ func Load(path string) (*Config, error) {
 
 func (c *Config) applyEnv(get func(string) string) error {
 	str := map[string]*string{
-		"SHIP_LISTEN":          &c.Listen,
-		"SHIP_PUBLIC_URL":      &c.PublicURL,
-		"SHIP_SANDBOX_API_URL": &c.SandboxAPIURL,
-		"SHIP_HOST_DOMAIN":     &c.HostDomain,
-		"SHIP_PUBLIC_SCHEME":   &c.PublicScheme,
-		"SHIP_DATA_DIR":        &c.DataDir,
-		"SHIP_DRIVER":          &c.Driver,
-		"SHIP_MASTER_KEY_FILE": &c.MasterKeyFile,
-		"SHIP_DOCS_DIR":        &c.DocsDir,
-		"SHIP_ADMIN_LOGIN":     &c.Admin.Login,
-		"SHIP_ADMIN_PASSWORD":  &c.Admin.Password,
-		"SHIP_DEFAULT_IMAGE":   &c.Defaults.Image,
-		"SHIP_DEFAULT_PLAN":    &c.Defaults.Plan,
-		"SHIP_RAW_PORT_RANGE":  &c.RawPortRange,
+		"SHIP_LISTEN":                    &c.Listen,
+		"SHIP_PUBLIC_URL":                &c.PublicURL,
+		"SHIP_SANDBOX_API_URL":           &c.SandboxAPIURL,
+		"SHIP_HOST_DOMAIN":               &c.HostDomain,
+		"SHIP_PUBLIC_SCHEME":             &c.PublicScheme,
+		"SHIP_DATA_DIR":                  &c.DataDir,
+		"SHIP_DRIVER":                    &c.Driver,
+		"SHIP_MASTER_KEY_FILE":           &c.MasterKeyFile,
+		"SHIP_DOCS_DIR":                  &c.DocsDir,
+		"SHIP_ADMIN_LOGIN":               &c.Admin.Login,
+		"SHIP_ADMIN_PASSWORD":            &c.Admin.Password,
+		"SHIP_DEFAULT_IMAGE":             &c.Defaults.Image,
+		"SHIP_DEFAULT_PLAN":              &c.Defaults.Plan,
+		"SHIP_RAW_PORT_RANGE":            &c.RawPortRange,
+		"SHIP_CI_GITHUB_APP_SLUG":        &c.CI.GitHubAppSlug,
+		"SHIP_CI_GITHUB_APP_PRIVATE_KEY": &c.CI.GitHubAppPrivateKeyFile,
+		"SHIP_CI_WEBHOOK_SECRET":         &c.CI.WebhookSecret,
 	}
 	for k, p := range str {
 		if v := get(k); v != "" {
@@ -177,6 +192,13 @@ func (c *Config) applyEnv(get func(string) string) error {
 			}
 			*p = d
 		}
+	}
+	if v := get("SHIP_CI_GITHUB_APP_ID"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return fmt.Errorf("SHIP_CI_GITHUB_APP_ID: %w", err)
+		}
+		c.CI.GitHubAppID = n
 	}
 	if v := get("SHIP_DEFAULT_TTL"); v != "" {
 		n, err := strconv.Atoi(v)
