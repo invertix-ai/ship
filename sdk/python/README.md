@@ -210,6 +210,6 @@ print(sum(r.success for r in results), "passed")
 ## Development
 
 ```bash
-uv run --with pytest --with httpx pytest          # tests (httpx MockTransport, no server)
+PYTHONPATH=src uv run --no-project --with pytest --with httpx pytest   # tests (httpx MockTransport, no server)
 python3 ../tools/gen.py                            # regenerate models.py from pkg/api
 ```
