@@ -24,6 +24,7 @@ func (s *Server) routes() {
 	pub("GET "+b+"/signed/{token}", s.handleSignedGet)
 	pub("HEAD "+b+"/signed/{token}", s.handleSignedGet)
 	pub("PUT "+b+"/signed/{token}", s.handleSignedPut)
+	m.HandleFunc("GET /internal/tls-ask", s.handleTLSAsk)
 	m.HandleFunc("GET /llms.txt", s.serveDocs)
 	m.HandleFunc("GET /docs/", s.serveDocs)
 

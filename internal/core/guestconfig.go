@@ -97,6 +97,19 @@ func (c *Core) guestConfig(ctx context.Context, sb *store.Sandbox) (agentapi.Con
 		}
 		cfg.Env["SHIP_API_KEY"] = key
 	}
+	// VM drivers: static guest network and a ship.internal hosts entry for the host side.
+	if d, err := c.driverFor(sb); err == nil {
+		if gn, ok := d.(GuestNetworker); ok {
+			if n, ok := gn.GuestNetwork(sb.ID); ok {
+				cfg.Network = &n
+			}
+		}
+		if ha, ok := d.(HostAddresser); ok {
+			if addr, ok := ha.HostAddress(sb.ID); ok && addr != "" {
+				cfg.Hosts["ship.internal"] = addr
+			}
+		}
+	}
 	extras, err := c.agents.GuestConfig(ctx, sb, env)
 	if err != nil {
 		c.log.Warn("agent guest config", "sandbox", sb.ID, "err", err)
@@ -168,4 +181,16 @@ func cloneURL(r api.EnvRepository, token string) string {
 		u.User = url.UserPassword("x-access-token", token)
 	}
 	return u.String()
+}
+
+// GuestNetworker is implemented by drivers that need the guest to configure a static network
+// (cloudhypervisor); the result goes into agentapi.Config.Network.
+type GuestNetworker interface {
+	GuestNetwork(sandboxID string) (agentapi.GuestNetwork, bool)
+}
+
+// HostAddresser is implemented by drivers whose guests reach the host at a per-sandbox
+// address; it becomes the "ship.internal" hosts entry.
+type HostAddresser interface {
+	HostAddress(sandboxID string) (string, bool)
 }

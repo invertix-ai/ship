@@ -161,6 +161,13 @@ func (c *Core) Close() {
 		ac.client.Close()
 	}
 	c.mu.Unlock()
+	for _, n := range c.sched.Nodes() {
+		if cl, ok := n.Driver().(interface{ Close() error }); ok {
+			if err := cl.Close(); err != nil {
+				c.log.Warn("close driver", "node", n.Name(), "err", err)
+			}
+		}
+	}
 }
 
 // go runs fn in the background, tracked by Close.

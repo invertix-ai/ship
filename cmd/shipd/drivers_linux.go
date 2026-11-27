@@ -14,8 +14,8 @@ import (
 )
 
 func newCloudHypervisor(ctx context.Context, cfg *config.Config, log *slog.Logger) (runtime.Driver, error) {
-	var cc cloudhypervisor.Config
-	if err := remarshal(cfg.DriverOptions, &cc); err != nil {
+	cc, err := cloudhypervisor.ConfigFromOptions(cfg.DriverOptions)
+	if err != nil {
 		return nil, fmt.Errorf("driverOptions: %w", err)
 	}
 	return cloudhypervisor.New(ctx, cc, cloudhypervisor.Options{Logger: log})

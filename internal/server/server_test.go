@@ -508,3 +508,23 @@ func mustAtoi(s string) int {
 	fmt.Sscan(s, &n)
 	return n
 }
+
+func TestTLSAsk(t *testing.T) {
+	c := setup(t)
+	sb := c.create(api.CreateSandboxRequest{})
+	for q, want := range map[string]int{
+		"ship.test":                         200,
+		sb.Subdomain + "-8080.on.ship.test": 200,
+		"nosuch-8080.on.ship.test":          404,
+		"evil.example.com":                  404,
+	} {
+		resp, err := http.Get(c.srv.URL + "/internal/tls-ask?domain=" + q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("%s: %d want %d", q, resp.StatusCode, want)
+		}
+	}
+}

@@ -11,6 +11,9 @@
 //	SHIP_E2E_SANDBOX_API_URL  API base as seen from inside sandboxes (default
 //	                          http://host.docker.internal:<port> on macOS, http://172.17.0.1:<port> on Linux)
 //	SHIP_E2E_AGENT_HOST_IP    docker driver agentHostIP (default 127.0.0.1)
+//	SHIP_E2E_DRIVER_OPTIONS   YAML file merged into driverOptions (cloudhypervisor paths)
+//	SHIP_E2E_BASE_IMAGE       base image name (Source.Image) when not ubuntu-24.04
+//	SHIP_E2E_SMALL=1          1 vCPU / 1 GiB / 10 GB machines (small dev VMs)
 //	SHIP_E2E_KEEP=1           keep the data dir and sandboxes for debugging
 //
 // DOCKER_HOST is honored (shipd and the docker CLI inherit the environment). The agent port
@@ -20,6 +23,16 @@
 //	GOOS=linux go build -o /tmp/shipd-linux ./cmd/shipd
 //	GOOS=linux go test -c -o /tmp/e2e-linux ./test/e2e
 //	limactl shell shipdev -- env SHIP_E2E=1 SHIP_E2E_SHIPD=/tmp/shipd-linux /tmp/e2e-linux -test.v -test.timeout 30m
+//
+// cloudhypervisor in shipdev (root; options file with binary, stateDir, zfsDataset,
+// defaultImage, network.pool/dnsPort; network.apiPort is set by the test):
+//
+//	sudo env SHIP_E2E=1 SHIP_E2E_DRIVER=cloudhypervisor SHIP_E2E_SHIPD=/tmp/shipd \
+//	  SHIP_E2E_DRIVER_OPTIONS=/tmp/ch-e2e.yaml SHIP_E2E_BASE_IMAGE=ubuntu-24.04-min SHIP_E2E_SMALL=1 \
+//	  /tmp/e2e -test.v -test.timeout 25m
+//
+// VM disks grow the Lima disk image on the host; run `sudo zpool trim tank; sudo fstrim -av`
+// in the VM afterwards to give the space back.
 package e2e
 
 import (
@@ -37,6 +50,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/VishiATChoudhary/ship/pkg/api"
 )
@@ -100,28 +115,63 @@ func startShipd(t *testing.T) *shipd {
 	listen := "127.0.0.1"
 	sandboxAPI := fmt.Sprintf("http://host.docker.internal:%d", port)
 	if goruntime.GOOS == "linux" {
-		// Sandboxes reach the host through the docker bridge gateway.
 		listen = "0.0.0.0"
+		// docker: the bridge gateway; cloudhypervisor: the per-VM host address (ship.internal).
 		sandboxAPI = fmt.Sprintf("http://172.17.0.1:%d", port)
+		if driver == "cloudhypervisor" {
+			sandboxAPI = fmt.Sprintf("http://ship.internal:%d", port)
+		}
 	}
 	sandboxAPI = envOr("SHIP_E2E_SANDBOX_API_URL", sandboxAPI)
-	agentIP := envOr("SHIP_E2E_AGENT_HOST_IP", "127.0.0.1")
-	cfg := fmt.Sprintf(`listen: "%s:%d"
-publicURL: "http://127.0.0.1:%d"
-sandboxAPIURL: %q
-hostDomain: "localhost:%d"
-dataDir: %q
-driver: %s
-driverOptions:
-  agenthostip: %q
-  images:
-    ubuntu-24.04: %s
-defaults:
-  readyTimeout: 4m
-  keepWarm: 2m
-`, listen, port, port, sandboxAPI, port, filepath.Join(dir, "data"), driver, agentIP, image)
+	cfg := map[string]any{
+		"listen":        fmt.Sprintf("%s:%d", listen, port),
+		"publicURL":     fmt.Sprintf("http://127.0.0.1:%d", port),
+		"sandboxAPIURL": sandboxAPI,
+		"hostDomain":    fmt.Sprintf("localhost:%d", port),
+		"dataDir":       filepath.Join(dir, "data"),
+		"driver":        driver,
+		"defaults":      map[string]any{"readyTimeout": "5m", "keepWarm": "2m"},
+	}
+	opts := map[string]any{}
+	if driver == "docker" {
+		opts["agenthostip"] = envOr("SHIP_E2E_AGENT_HOST_IP", "127.0.0.1")
+		opts["images"] = map[string]any{"ubuntu-24.04": image}
+	}
+	// SHIP_E2E_DRIVER_OPTIONS: a YAML file merged into driverOptions (cloudhypervisor paths).
+	if f := os.Getenv("SHIP_E2E_DRIVER_OPTIONS"); f != "" {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var extra map[string]any
+		if err := yaml.Unmarshal(b, &extra); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		for k, v := range extra {
+			opts[k] = v
+		}
+	}
+	if driver == "cloudhypervisor" {
+		// The guest reaches shipd at its host address on network.apiPort.
+		nw, _ := opts["network"].(map[string]any)
+		if nw == nil {
+			nw = map[string]any{}
+		}
+		nw["apiPort"] = port
+		opts["network"] = nw
+	}
+	cfg["driverOptions"] = opts
+	// SHIP_E2E_SMALL=1 shrinks machine sizes to fit a small dev VM.
+	if os.Getenv("SHIP_E2E_SMALL") == "1" {
+		small := map[string]any{"vcpu": 1, "memoryGB": 1, "diskGB": 10, "pricePerHour": 0.01}
+		cfg["sizes"] = map[string]any{"small": small, "default": small, "large": small, "xlarge": small}
+	}
+	if img := os.Getenv("SHIP_E2E_BASE_IMAGE"); img != "" {
+		cfg["defaults"].(map[string]any)["image"] = img
+	}
+	cfgBytes, _ := yaml.Marshal(cfg)
 	cfgPath := filepath.Join(dir, "shipd.yaml")
-	os.WriteFile(cfgPath, []byte(cfg), 0o600)
+	os.WriteFile(cfgPath, cfgBytes, 0o600)
 	log := &bytes.Buffer{}
 	cmd := exec.Command(bin, "serve", "--config", cfgPath, "--log-level", "debug")
 	cmd.Stdout, cmd.Stderr = log, log
@@ -367,6 +417,25 @@ func TestSandboxEndToEnd(t *testing.T) {
 	}
 	if r := s.run(sb.ID, "cat /home/user/site/index.html"); r.Stdout != "<h1>hello from ship</h1>" {
 		t.Fatalf("file after resume %q", r.Stdout)
+	}
+	done()
+
+	done = s.step("sandbox reaches the Ship API with its bound key")
+	r := s.run(sb.ID, `python3 -c 'import os,urllib.request as u; q=u.Request(os.environ["SHIP_API_URL"]+"/sandboxes/"+os.environ["SHIP_SANDBOX_ID"], headers={"Authorization":"Bearer "+os.environ["SHIP_API_KEY"]}); print(u.urlopen(q, timeout=20).status)'`)
+	if strings.TrimSpace(r.Stdout) != "200" {
+		t.Fatalf("in-sandbox API call: %+v", r)
+	}
+	done()
+
+	done = s.step("cold resume with another type (boot from the stop snapshot)")
+	s.json("POST", "/sandboxes/"+sb.ID+"/resume", api.ResumeRequest{Type: "large"}, 409, nil) // running: stop first
+	s.json("POST", "/sandboxes/"+sb.ID+"/stop?wait=1", nil, 200, &lr)
+	s.json("POST", "/sandboxes/"+sb.ID+"/resume?wait=1", api.ResumeRequest{Type: "large"}, 200, &lr)
+	if lr.Sandbox.State != api.StateReady || lr.Sandbox.Type != "large" {
+		t.Fatalf("cold resume %+v", lr.Sandbox)
+	}
+	if r := s.run(sb.ID, "cat /home/user/site/index.html"); r.Stdout != "<h1>hello from ship</h1>" {
+		t.Fatalf("file after cold resume %q", r.Stdout)
 	}
 	done()
 

@@ -116,6 +116,8 @@ func main() {
 		return runDoctor(cmd.Context(), cfg)
 	}}
 
+	// `shipd --config X` with no subcommand runs serve (deploy/ systemd units use it).
+	root.RunE = serve.RunE
 	root.AddCommand(serve, admin, ver, doctor)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -171,15 +173,13 @@ func withCore(ctx context.Context, load func() (*config.Config, error), level st
 	if err != nil {
 		return err
 	}
-	// Admin commands do not need a working driver; use a placeholder when it fails.
-	log := newLogger("error")
-	_ = level
+	// Admin commands only touch the database. They never open the real driver: a second
+	// driver instance next to a running shipd would fight over host networking and VMs.
+	log := newLogger(level)
+	cfg.Driver = "fake"
 	c, st, err := openCore(ctx, cfg, log)
 	if err != nil {
-		cfg.Driver = "fake"
-		if c, st, err = openCore(ctx, cfg, log); err != nil {
-			return err
-		}
+		return err
 	}
 	defer st.Close()
 	defer c.Close()

@@ -2,6 +2,8 @@ package server
 
 import (
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/VishiATChoudhary/ship/internal/core"
@@ -498,4 +500,26 @@ func (s *Server) handleDeleteTelemetry(w http.ResponseWriter, r *http.Request, p
 	}
 	writeJSON(w, 200, api.TelemetryResponse{Envelope: env("telemetry.deleted")})
 	return nil
+}
+
+// handleTLSAsk answers Caddy's on-demand TLS "ask": 200 for the API host and for hosts of
+// existing sandboxes (<sub>-<port>.<hostDomain>), 404 otherwise, so certificates are only
+// issued for names shipd serves.
+func (s *Server) handleTLSAsk(w http.ResponseWriter, r *http.Request) {
+	domain := strings.ToLower(strings.TrimSuffix(r.URL.Query().Get("domain"), "."))
+	if domain == "" {
+		http.Error(w, "domain required", http.StatusBadRequest)
+		return
+	}
+	if u, err := url.Parse(s.c.PublicURL()); err == nil && strings.EqualFold(u.Hostname(), domain) {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if sub, _, ok := s.edge.Parse(domain); ok {
+		if sb, err := s.c.Store().GetSandboxBySubdomain(r.Context(), sub); err == nil && !sb.Deleted {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+	}
+	http.Error(w, "unknown domain", http.StatusNotFound)
 }

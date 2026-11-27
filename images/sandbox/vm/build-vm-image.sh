@@ -102,6 +102,10 @@ MNT="$WORK/root"
 LOOP=""
 cleanup() {
   set +e
+  # Stop anything still running inside the chroot (an interrupted apt, ...).
+  for p in /proc/[0-9]*; do
+    [ "$(readlink "$p/root" 2>/dev/null)" = "$MNT" ] && kill -9 "${p#/proc/}" 2>/dev/null
+  done
   if [ -n "$MNT" ] && mountpoint -q "$MNT"; then
     for m in dev/pts dev proc sys run boot/efi boot; do
       mountpoint -q "$MNT/$m" && umount -l "$MNT/$m"
@@ -109,9 +113,10 @@ cleanup() {
     umount -l "$MNT"
   fi
   [ -n "$LOOP" ] && losetup -d "$LOOP"
-  rm -rf "$WORK"
+  rm -rf --one-file-system "$WORK"
 }
 trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
 
 log "converting to raw ($SIZE)"
 qemu-img convert -O raw "$CACHE/$IMG_FILE" "$RAW"
