@@ -236,6 +236,28 @@ func (a *FakeAgent) routes() http.Handler {
 		a.fmu.Unlock()
 		writeJSON(w, 200, api.FileWritten{Envelope: api.Envelope{OK: true, Type: "file.written"}, Success: true, Path: p, Size: int64(len(b))})
 	})
+	m.HandleFunc("GET /v1/files/info", func(w http.ResponseWriter, r *http.Request) {
+		p := expand(r.URL.Query().Get("path"))
+		a.fmu.Lock()
+		b, ok := a.files[p]
+		isDir := false
+		if !ok {
+			for k := range a.files {
+				if strings.HasPrefix(k, strings.TrimRight(p, "/")+"/") {
+					isDir = true
+					break
+				}
+			}
+		}
+		a.fmu.Unlock()
+		if !ok && !isDir {
+			agentErr(w, 404, "not_found", "no such file: "+p)
+			return
+		}
+		name := p[strings.LastIndex(p, "/")+1:]
+		writeJSON(w, 200, api.FileInfoResponse{Envelope: api.Envelope{OK: true, Type: "file.info"}, Success: true,
+			FileInfo: api.FileInfo{Name: name, Path: p, IsDir: isDir, Size: int64(len(b)), Mode: "0644", ModifiedAt: time.Now()}})
+	})
 	m.HandleFunc("GET /v1/files/list", func(w http.ResponseWriter, r *http.Request) {
 		dir := strings.TrimRight(expand(r.URL.Query().Get("path")), "/") + "/"
 		a.fmu.Lock()

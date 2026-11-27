@@ -6,7 +6,7 @@
 // Env:
 //
 //	SHIP_E2E_DRIVER           docker (default) | cloudhypervisor
-//	SHIP_E2E_IMAGE            sandbox image (ship-sandbox:latest)
+//	SHIP_E2E_IMAGE            sandbox image (ship-sandbox:slim)
 //	SHIP_E2E_SHIPD            prebuilt shipd binary (default: go build ./cmd/shipd)
 //	SHIP_E2E_SANDBOX_API_URL  API base as seen from inside sandboxes (default
 //	                          http://host.docker.internal:<port> on macOS, http://172.17.0.1:<port> on Linux)
@@ -91,7 +91,7 @@ func startShipd(t *testing.T) *shipd {
 		t.Skip("set SHIP_E2E=1 to run the end-to-end test")
 	}
 	driver := envOr("SHIP_E2E_DRIVER", "docker")
-	image := envOr("SHIP_E2E_IMAGE", "ship-sandbox:latest")
+	image := envOr("SHIP_E2E_IMAGE", "ship-sandbox:slim")
 	if driver == "docker" {
 		if out, err := exec.Command("docker", "image", "inspect", image).CombinedOutput(); err != nil {
 			t.Skipf("docker image %s not available: %s", image, strings.TrimSpace(string(out)))
@@ -134,7 +134,7 @@ func startShipd(t *testing.T) *shipd {
 	}
 	opts := map[string]any{}
 	if driver == "docker" {
-		opts["agenthostip"] = envOr("SHIP_E2E_AGENT_HOST_IP", "127.0.0.1")
+		opts["agentHostIP"] = envOr("SHIP_E2E_AGENT_HOST_IP", "127.0.0.1")
 		opts["images"] = map[string]any{"ubuntu-24.04": image}
 	}
 	// SHIP_E2E_DRIVER_OPTIONS: a YAML file merged into driverOptions (cloudhypervisor paths).

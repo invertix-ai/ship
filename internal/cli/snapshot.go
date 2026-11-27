@@ -34,7 +34,9 @@ snapshots that Ship takes of every sandbox.`,
 			if err != nil {
 				return err
 			}
-			a.out(r, func() { a.printf("saving %s from %s (%s); use: ship new --from %s\n", r.Snapshot.Name, id, firstNonEmpty(r.Snapshot.Status, r.Status), r.Snapshot.Name) })
+			a.out(r, func() {
+				a.printf("saving %s from %s (%s); use: ship new --from %s\n", r.Snapshot.Name, id, firstNonEmpty(r.Snapshot.Status, r.Status), r.Snapshot.Name)
+			})
 			return nil
 		},
 	}

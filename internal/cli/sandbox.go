@@ -694,7 +694,9 @@ func (a *App) cmdShare(share bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			a.out(resp, func() { a.printf("%s  visibility %s\n", id, firstNonEmpty(resp.Sandbox.Visibility, map[bool]string{true: "shared", false: "private"}[share])) })
+			a.out(resp, func() {
+				a.printf("%s  visibility %s\n", id, firstNonEmpty(resp.Sandbox.Visibility, map[bool]string{true: "shared", false: "private"}[share]))
+			})
 			return nil
 		},
 	}

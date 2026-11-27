@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os/exec"
@@ -18,8 +19,8 @@ import (
 func newDriver(ctx context.Context, cfg *config.Config, log *slog.Logger) (runtime.Driver, error) {
 	switch cfg.Driver {
 	case "docker":
-		var dc docker.Config
-		if err := remarshal(cfg.DriverOptions, &dc); err != nil {
+		dc, err := dockerConfig(cfg.DriverOptions)
+		if err != nil {
 			return nil, fmt.Errorf("driverOptions: %w", err)
 		}
 		return docker.New(dc), nil
@@ -37,8 +38,7 @@ func driverDoctor(ctx context.Context, cfg *config.Config) bool {
 	case "docker":
 		out, err := exec.CommandContext(ctx, "docker", "version", "--format", "{{.Server.Version}}").CombinedOutput()
 		ok := check(err == nil, "docker daemon reachable", strings.TrimSpace(string(out)))
-		var dc docker.Config
-		_ = remarshal(cfg.DriverOptions, &dc)
+		dc, _ := dockerConfig(cfg.DriverOptions)
 		img := "ship-sandbox:latest"
 		if v, ok := dc.Images[cfg.Defaults.Image]; ok {
 			img = v
@@ -62,4 +62,18 @@ func wireServices(ctx context.Context, c *core.Core, log *slog.Logger) func() {
 		return func() {}
 	}
 	return s.Close
+}
+
+// dockerConfig decodes driverOptions through JSON so keys match docker.Config fields
+// case-insensitively (agentHostIP, agenthostip and AgentHostIP all work).
+func dockerConfig(opts map[string]any) (docker.Config, error) {
+	var dc docker.Config
+	if len(opts) == 0 {
+		return dc, nil
+	}
+	b, err := json.Marshal(opts)
+	if err != nil {
+		return dc, err
+	}
+	return dc, json.Unmarshal(b, &dc)
 }

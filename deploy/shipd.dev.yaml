@@ -1,0 +1,11 @@
+# Local development config: Docker driver, everything on 127.0.0.1.
+# Public URLs: http://<subdomain>-<port>.localhost:8080 (most browsers resolve *.localhost).
+listen: "127.0.0.1:8080"
+publicURL: "http://127.0.0.1:8080"
+hostDomain: "localhost:8080"
+dataDir: ./data
+docsDir: ./docs
+driver: docker
+driverOptions:
+  images:
+    ubuntu-24.04: ship-sandbox:latest

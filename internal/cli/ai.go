@@ -96,7 +96,9 @@ bedrock. With the proxy on, sandboxes get placeholders and real keys never enter
 		}}
 	}
 	printProfile := func(r *api.CredentialProfileResponse, what string) func() {
-		return func() { a.printf("%s: %s (connected: %s)\n", r.Profile.Name, what, strings.Join(r.Profile.Connected, ", ")) }
+		return func() {
+			a.printf("%s: %s (connected: %s)\n", r.Profile.Name, what, strings.Join(r.Profile.Connected, ", "))
+		}
 	}
 
 	profiles := run("profiles", "List credential profiles", "ship ai profiles", cobra.NoArgs, func(ctx context.Context, c *client.Client, _ []string) (any, func(), error) {

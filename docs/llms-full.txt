@@ -1,0 +1,1409 @@
+<!-- page: /docs/agent-prompt.md -->
+
+# Prompt for your coding agent
+
+Copy this block into Claude Code, Codex, Cursor or any coding agent. It sets the agent up to use
+Ship on its own. Replace `https://api.ship.example` with your Ship server.
+
+```text
+You can use Ship, an open-source sandbox platform: full Ubuntu 24.04 VMs with root, Docker,
+systemd, SSH and a desktop, that you can stop, resume and fork.
+
+Setup (do this once):
+1. Read https://api.ship.example/llms.txt for the full docs index. Every page is Markdown.
+2. Install the CLI: `go install github.com/VishiATChoudhary/ship/cmd/ship@latest`
+   (needs Go 1.26+; or build it from a checkout with `go build -o ~/.local/bin/ship ./cmd/ship`).
+3. Sign in: `export SHIP_API_URL=https://api.ship.example` then `ship login`.
+   If you have no key, `ship login` prints a claim URL: show it to me, I approve it, and the
+   CLI saves the key by itself. Check with `ship status`.
+4. Optional, for tool calls instead of shell: register the MCP server with
+   `claude mcp add ship -- ship mcp` (Codex: add [mcp_servers.ship] command="ship" args=["mcp"]).
+
+How to work:
+- Create a sandbox: `ship new --json` (JSON Lines; the "ready" line has the id). It auto-stops
+  after 1 hour unless you pass `--no-auto-stop` or `ship extend <id> --hours N`.
+- Run commands: `ship exec <id> -- <command>` (exits with the command's exit code).
+  Long servers: `ship exec <id> --detach -- <command>`, then `ship exec <id> --attach <pid>`.
+- Move files: `ship scp -r ./dir <id>:dir`, `ship push <id> .`.
+- Preview a web app: `ship host <id> <port>` prints an HTTPS URL (token gated; `--public` to open it).
+- Parallel work: prepare one sandbox, `ship snapshot <id> base`, then `ship new --from base` N times,
+  or `ship fork <id> --count N`.
+- Hand a task to an agent inside the sandbox: `ship prompt <id> --provider claude "fix the tests"`.
+- Clean up: `ship stop <id>` (keeps the disk, stops billing) or `ship delete <id> --yes`.
+- Every command has `--help` with examples. With `--json` (automatic when piped) output is machine readable.
+
+Rules: never run untrusted code on my machine, use a sandbox. Delete sandboxes you no longer need.
+```
+
+## Why a prompt
+
+Ship is built so an agent can onboard itself: the CLI signs in without a pasted key
+(agent self-signup with a human claim), every command explains itself in `--help`, output is JSON
+when piped, the docs are plain Markdown indexed by `/llms.txt`, and the same operations are
+exposed as MCP tools.
+
+
+<!-- page: /docs/status.md -->
+
+# Status: what is verified
+
+Last updated 2026-11-27.
+
+## Verified on real machines
+
+* **Cloud Hypervisor driver** (Lima Ubuntu 24.04 arm64 VM with nested KVM, Cloud Hypervisor
+  v55.0, ZFS file-backed pool, minimal base image): the full driver conformance suite (start,
+  snapshot, pause/unpause, snapshot tree and file read, stop/resume with disk reuse, destroy and
+  start from snapshot, restart, saved snapshot surviving disk deletion, network open/deny/allow
+  through NAT), fork from an auto snapshot, restart recovery of a running shipd, DNS allow-list
+  with `*.github.com` (allowed resolves and connects, others refused).
+* **shipd end to end on that driver, over HTTP** (`test/e2e`, 4 real VMs, about 108 s):
+  create and ready in about 20 s, sync/stream/detached commands, env injection, files, the edge
+  proxy to an app bound to 127.0.0.1 with token gating and cookie, stop, command history while
+  stopped, warm resume in about 40 ms with memory kept, in-sandbox API access with the
+  sandbox-bound key through `ship.internal`, cold resume from the stop snapshot, fork,
+  saved snapshot and start from it, lifecycle events, delete with deletion operations.
+* **Guest agent** inside a privileged Ubuntu 24.04 container: every endpoint, user switching,
+  PTY, forward, agent restart with process adoption, desktop start, input and screenshot.
+
+## Verified with tests only (fakes, no real machines)
+
+* Control plane: every route, limits and 429s, idempotency, scoped and sandbox-bound keys,
+  environments and upgrades, webhooks signing and retries, OpenTelemetry export, agent
+  self-signup, sessions, data retention.
+* Integrated agents (parsers, steering, interrupts, restarts) and the AI proxy (streaming,
+  usage metering, key swap, failover). No real coding-agent prompt has run (it spends credits).
+* Go client, CLI, MCP server, Python SDK (also with Harbor 0.27), TypeScript SDK (also with Eve 1.5).
+
+## Not verified yet
+
+* The Docker driver against a running engine (Docker Desktop on the dev Mac is down).
+* The full sandbox image (desktop, Docker, Node, coding agents): needs about 15 GB free; it is
+  built and tested by `.github/workflows/vm-image.yml` on GitHub runners.
+* x86_64 nested virtualization, public IPv6 from a real /64, the reflink storage backend on
+  XFS/Btrfs, `deploy/install.sh` on a real bare-metal server.
+* Desktop streaming, the SSH tunnel and the PTY against a real VM.
+* Flags for pi, prime, kimi and mistral harnesses (written from docs, not run).
+
+
+<!-- page: /docs/cli.md -->
+
+# Ship CLI
+
+`ship` drives Ship sandboxes from a terminal, a script, CI or an AI agent. Every command
+mirrors a REST call in `pkg/api`, and every command's `--help` has examples.
+
+## Install
+
+```bash
+go install github.com/VishiATChoudhary/ship/cmd/ship@latest
+# or from a checkout
+go build -o ~/.local/bin/ship ./cmd/ship
+```
+
+Set the version at build time with `-ldflags "-X main.version=v1.2.3"`.
+
+## Sign in
+
+```bash
+ship --api-url https://api.ship.example login --key-stdin <<< "$SHIP_API_KEY"   # a key you have
+ship login ship_abc123...                                                       # same, as an argument
+ship login --user alice                                                         # login + password
+ship login                                                                      # agent sign-in (below)
+ship status                                                                     # who am I, where
+ship status --check || ship login                                               # exit 1 when signed out
+ship logout
+```
+
+**Agent sign-in** (no key to paste): `ship login` asks the server for a claim code
+(`POST /agent-auth/start`), prints a claim URL for a human to open and approve, polls until
+the claim is approved, and saves the key. An agent without a terminal can split the two halves:
+
+```bash
+ship login --no-wait --json   # {"event":"claim","claimUrl":"...","claimCode":"...","expiresAt":"..."}
+# ...show claimUrl to the human...
+ship login --wait --json      # {"event":"logged_in",...}
+ship login --new              # discard a pending claim and start another
+```
+
+### Configuration
+
+| Setting | Flag | Environment | Config file key |
+| - | - | - | - |
+| API URL | `--api-url` | `SHIP_API_URL` | `apiUrl` |
+| Token | | `SHIP_API_KEY` (overrides the file) | `token` |
+| Organization for one command | `--org` | `SHIP_ORG` | |
+| Config folder | | `SHIP_CONFIG_DIR` (default `~/.config/ship`) | |
+
+The config file is `~/.config/ship/config.json`, written with mode 0600. It also keeps the
+`current` sandbox, the last agent conversation per sandbox, a pending agent sign-in, and
+`known_hosts` (SSH host keys pinned per sandbox) next to it.
+
+## Output contract
+
+* With `--json`, or whenever stdout is not a terminal, commands print JSON. `--json=false` forces text.
+* Most commands print one JSON object (the API response). These print JSON Lines, one object per line:
+  `new`, `fork`, `snapshot restore` (`created`, then `ready` or `error`, per sandbox),
+  `prompt` (`queued`, `agent` events, `result`), `events`, `conversations`,
+  and streamed `exec` / `run` (`stdout`, `stderr`, then `exit`).
+* On failure in JSON mode the last line is
+  `{"event":"error","error":"...","code":"...","status":404}` and the exit code is 1.
+* Argument mistakes exit 2 with a message on stderr.
+* `exec`, `run` and `ssh` exit with the remote command's exit code. 124 means the timeout hit,
+  130 means you pressed Ctrl-C (the remote command is stopped too).
+* Progress messages go to stderr, so stdout stays parseable.
+* Human output uses compact aligned tables.
+
+### Sandbox id aliases
+
+| Alias | Meaning |
+| - | - |
+| `current` | The last sandbox you created or forked on this computer (saved in the config). Commands whose id is optional use it when you omit the id. |
+| `self` | The sandbox the CLI runs inside (`SHIP_SANDBOX_ID`). |
+
+For `exec`, `ssh` and `prompt`, the first word is read as the id when it looks like one
+(`sb_xxxx`, `current`, `self`) or when `--` follows it; otherwise the whole line is the command
+and `current` is used: `ship exec "npm test"`.
+
+## Scripts and CI
+
+```bash
+ship login --key-stdin --json <<< "$SHIP_API_KEY"
+id=$(ship new --type large --json | jq -r 'select(.event=="ready") | .id')
+trap 'ship delete "$id" --yes' EXIT
+ship push "$id" . --exclude node_modules
+ship exec "$id" --cwd "$(basename "$PWD")" --timeout 0 -- make test   # exits with make's code
+```
+
+Or in one command: `ship run --push . --timeout 1800 -- make test`.
+
+## Commands
+
+### Sandboxes
+
+| Command | What it does |
+| - | - |
+| `ship new` | Create and wait. `--type small\|default\|large\|xlarge`, `--from <saved snapshot or shc_ code>`, `--name`, `--label k=v`, `-e/--env K=V`, `--environment <env>`, `--no-env`, `--ttl 3600\|90m\|2h\|7d`, `--no-auto-stop`, `--network open\|deny\|allow\|environment`, `--allow <domain\|ip\|cidr>`, `--inbound open\|ship-only`, `--allow-from <ip\|cidr\|me>`, `--setup ./script.sh`, `--file /remote/path=./local`, `--host 3000[:public]`, `--count N`, `--fail-fast`, `--no-snapshots`, `--no-monitoring`, `--visibility`, `--image`, `--wait` (default) / `--no-wait`. |
+| `ship list` | `--all`, `--state ready,idle`, `--label k=v`. The current sandbox is marked `*`. |
+| `ship info [id]` | Everything about one sandbox. |
+| `ship rename <id> <name>` | |
+| `ship extend [id]` | `--hours`, `--minutes`, `--ttl`, `--no-auto-stop`. Default: one hour from now. |
+| `ship stop [id...]` | `--wait`, `--force`, `--status <stop-id>`. The disk is kept. |
+| `ship resume [id]` | `--type`, `-e`, `--environment`, `--no-env`, `--ttl`, `--no-auto-stop`, `--fail-fast`, `--no-wait`. |
+| `ship fork [id]` | `--count`, `--type`, `--name`, `--label`, `-e`, `--environment`, `--no-env`, `--ttl`, `--no-auto-stop`, `--fail-fast`, network flags, `--no-wait`. Same JSON Lines as `new`. |
+| `ship delete <id...>` | `--yes` (required without a terminal). |
+| `ship recover [id]` | Restart the machine of a degraded or failed sandbox from its disk. |
+| `ship share [id]` / `ship unshare [id]` | Org visibility. |
+
+### Run code and move files
+
+| Command | What it does |
+| - | - |
+| `ship exec [id] [--] <cmd...>` | `--timeout 30` (0 = no limit, streams live), `--stream`, `--cwd`, `-e`, `--root`, `--stdin`, `--detach`, `--attach <pid>`, `--status <pid>`, `--kill <pid>`. |
+| `ship run [flags] -- <cmd...>` | Create, `--push <dir>`, run, print cost, delete. `--from`, `--type`, `--cwd`, `--timeout`, `-e`, `--environment`, `--no-env`, `--keep`, `--exclude`. |
+| `ship push [id] <dir>` | Upload a folder (tar stream) to `/home/user/<dir name>` or `--to`. `--exclude <glob>`. |
+| `ship scp <src> <dst>` | `id:path` on one side. `-r` for folders. |
+| `ship history [id] [command-id]` | List commands (`--limit`, `--mode`), or print one's output (`--stderr`, `--follow`). Works on stopped sandboxes. |
+| `ship ps [id]` | Processes. |
+
+### Access
+
+| Command | What it does |
+| - | - |
+| `ship ssh [id] [-- cmd]` | System ssh through the API tunnel. Accepts `-L`, `-R`, `-D`, `-o`, `-t`, `-T`, `-A`. Resumes a stopped sandbox first. |
+| `ship ssh-config [id]` | Prints a `Host ship-<id>` block for `~/.ssh/config` (VS Code, Cursor, scp, rsync). `--alias`. |
+| `ship host [id] <port>` | URL for a port. `--public`, `--localhost`, `--title`, `--protocol tcp\|udp`, `--list`, `--hide <port>`. |
+| `ship desktop [id]` | Desktop URL. `--open`, `--browser-only`, `--public`, `--vnc`, `--view-only`, `--width`, `--height`. |
+| `ship forward [id] --remote <port>` | Local listener tunneled to a sandbox port. `--local`, `--bind`. |
+| `ship network get [id]` | |
+| `ship network set [id] [open\|deny\|allow\|environment]` | `--allow`, `--inbound`, `--allow-from`, `--add-allow-from`, `--wait`, `--timeout`. |
+
+How `ship ssh` works: it uploads `~/.ssh/id_ed25519.pub` (`POST /sandboxes/{id}/sshkey`;
+the key pair is created with `ssh-keygen` if missing; override the folder with
+`SHIP_SSH_DIR`), writes the returned host key to `~/.config/ship/known_hosts` under the alias
+`<id>`, and runs
+
+```
+ssh -i ~/.ssh/id_ed25519 -o HostKeyAlias=<id> -o UserKnownHostsFile=~/.config/ship/known_hosts \
+    -o StrictHostKeyChecking=yes -o ProxyCommand="ship ssh-proxy <id>" user@<id> [command]
+```
+
+`ship ssh-proxy <id>` (hidden) bridges stdin/stdout to the websocket
+`GET /sandboxes/{id}/ssh/tunnel`, so SSH works through any proxy or firewall that allows HTTPS.
+
+### Snapshots and environments
+
+| Command | What it does |
+| - | - |
+| `ship snapshot <id> <name>` | Save a sandbox as a named snapshot (`ship new --from <name>`). |
+| `ship snapshot list` / `rm <name>` | Saved snapshots. |
+| `ship snapshot share <name>` / `shares <name>` / `unshare <name> <share-id>` | Share codes (`shc_...`, shown once). |
+| `ship snapshot latest [id]` / `tree <snapshot-id>` / `pull <snapshot-id> -o dir [--path p]` | Automatic snapshots: newest, file list, download. |
+| `ship snapshot delete <snapshot-id...> --yes` | `--all` to delete every snapshot of the given sandboxes. |
+| `ship snapshot restore <snapshot-id>` | New sandbox from an older snapshot. |
+| `ship snapshots [id]` | List automatic snapshots. `--limit`, `--all`. |
+| `ship env list` / `show <env>` / `new <name>` / `rm` / `rename` / `default` | Environments. |
+| `ship env set <env>` | `--safe-for-third-parties`, `--github`, `--secrets`, `--ship-credentials`, `--agents-credentials`, `--proxy-ai-credentials` (each `true\|false`), `--credential-profile`, `--setup <file>`, `--rules <file>`, `--env-file <dotenv>`, `--network open\|deny\|allow\|none`, `--allow`, `--inbound`, `--allow-from`. |
+| `ship env set-var <env> K=V` / `rm-var <env> K` | Variables. |
+| `ship env set-file <env> <path> --from <local>` / `rm-file` | Secret files (stdin without `--from`). |
+| `ship env add-repo <env> owner/repo` / `rm-repo` | `--branch`, `--setup`, `--blocking`, `--path`. |
+| `ship env upgrade <env>` | Move sandboxes to the latest version. `--sandbox`. |
+
+### Integrated coding agents
+
+| Command | What it does |
+| - | - |
+| `ship prompt [id] <text>` | `--provider claude\|codex\|pi\|opencode\|prime\|kimi\|mistral`, `--model`, `--effort`, `--fast`, `--ultrafast`, `--new`, `--conversation <id\|current>`, `--cwd`, `--no-follow`. Prints the agent's messages and tool calls live, then the result. Text `-` reads stdin. |
+| `ship steer [id] <message>` | Add to the running turn. `--conversation`. |
+| `ship interrupt [id]` | Stop the running turn. `--conversation`. |
+| `ship events [id]` | `--follow/-f`, `--type`, `--conversation`, `--after`, `--limit`. |
+| `ship conversations [id]` | JSON Lines with `--json`. |
+| `ship models` | Harnesses and models. `--provider`. |
+| `ship ai ...` | `profiles`, `profile new\|rm\|default\|rename\|set-key\|rm-key\|set-api\|rm-api`, `accounts <cred>`, `add-account`, `switch <cred> <n>`, `forget-account`, `proxy [on\|off]`, `usage [id] --days`, `block <id>`, `unblock <id>`. Secrets are read from stdin when the value is omitted or `-`. `--profile` picks a profile (default: your default). |
+
+### Account
+
+| Command | What it does |
+| - | - |
+| `ship api-key create <name>` | `--preset full\|ci\|readonly\|agent` or `--action <a>` (repeatable), `--sandbox`, `--env`, `--ttl 90d\|never`. The secret prints once. |
+| `ship api-key list` / `rotate <id>` / `revoke <id>` / `usage <id>` | |
+| `ship webhook create <url>` / `list` / `remove <id>` / `rotate <id>` | `--event ready,error,...`, `--name`. |
+| `ship telemetry` / `get` / `set <endpoint> -H k=v` / `unset` | OTLP export. |
+| `ship org` / `list` / `new` / `switch <org\|personal>` / `members` / `invite <login>` / `join <code>` / `default-visibility [private\|shared]` | |
+| `ship limits` | Plan, start windows, machine types, free capacity. |
+| `ship usage [id]` | `--since`, `--until`. |
+| `ship data-retention status\|enable\|snapshots-off\|monitoring-off` | Changes need `--yes`. |
+| `ship deletion status <operation-id>` | |
+
+### Other
+
+| Command | What it does |
+| - | - |
+| `ship mcp` | MCP server over stdio with this CLI's credentials (see [mcp.md](mcp.md)). `--docs` for the docs tools only. |
+| `ship docs [page]` | Print `/llms.txt`, or `/docs/<page>.md`, from the server. |
+| `ship completion bash\|zsh\|fish\|powershell` | Shell completion script. |
+| `ship version` | CLI and server versions. |
+
+
+<!-- page: /docs/mcp.md -->
+
+# MCP server
+
+Ship speaks the [Model Context Protocol](https://modelcontextprotocol.io), so any MCP client
+(Claude Code, Codex, Cursor, Claude Desktop, your own agent) can create sandboxes, run
+commands, edit files, expose previews and prompt in-sandbox agents as tools.
+
+There are two ways to connect:
+
+| Transport | Command or URL | Credentials |
+| - | - | - |
+| stdio (local) | `ship mcp` | the CLI's: `ship login`, or `SHIP_API_KEY` |
+| streamable HTTP (remote) | `https://<api host>/mcp` | `Authorization: Bearer ship_...` header |
+
+`ship mcp --docs` (or `/mcp` with docs mode on the server) serves only the documentation tools,
+for an agent that should read about Ship without touching sandboxes.
+
+## Setup
+
+### Claude Code
+
+```bash
+claude mcp add ship -- ship mcp
+# with an explicit key instead of the CLI login
+claude mcp add ship --env SHIP_API_KEY=ship_... -- ship mcp
+# a self-hosted server
+claude mcp add ship --env SHIP_API_URL=https://api.ship.example -- ship mcp
+# documentation only
+claude mcp add ship-docs -- ship mcp --docs
+# remote, no local binary needed
+claude mcp add --transport http ship https://api.ship.example/mcp --header "Authorization: Bearer ship_..."
+```
+
+### Codex
+
+`~/.codex/config.toml`:
+
+```toml
+[mcp_servers.ship]
+command = "ship"
+args = ["mcp"]
+
+# optional
+[mcp_servers.ship.env]
+SHIP_API_KEY = "ship_..."
+SHIP_API_URL = "https://api.ship.example"
+```
+
+### Cursor
+
+`~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project):
+
+```json
+{
+  "mcpServers": {
+    "ship": {
+      "command": "ship",
+      "args": ["mcp"],
+      "env": { "SHIP_API_KEY": "ship_..." }
+    }
+  }
+}
+```
+
+Remote variant:
+
+```json
+{
+  "mcpServers": {
+    "ship": {
+      "url": "https://api.ship.example/mcp",
+      "headers": { "Authorization": "Bearer ship_..." }
+    }
+  }
+}
+```
+
+Give an agent a scoped key (`ship api-key create agent --preset agent --ttl 7d`) rather than
+your full key. Send `X-Ship-Org: <org>` on the HTTP transport (or run `ship --org <org> mcp`)
+to act for an organization.
+
+## Tools
+
+Every tool returns structured JSON. API failures come back as tool errors whose text names the
+error code and HTTP status, so the model can correct itself (for example resume a stopped
+sandbox after a 409).
+
+### Sandboxes
+
+| Tool | What it does |
+| - | - |
+| `sandbox_create` | Create a sandbox (type, name, labels, env, environment, from snapshot, ttl, network). Waits until ready by default. |
+| `sandbox_list` | List sandboxes, filtered by state or labels. |
+| `sandbox_get` | One sandbox: state, IP, exposed ports, auto-stop time, cost. |
+| `sandbox_stop` | Stop a sandbox, keeping its disk. |
+| `sandbox_resume` | Start a stopped sandbox again. Waits until ready by default. |
+| `sandbox_fork` | Copy a sandbox into one or more new ones (count). Waits until ready by default. |
+| `sandbox_delete` | Delete a sandbox and its disk. |
+| `sandbox_extend` | Move the auto-stop to hours/minutes from now, or turn it off. |
+
+### Commands
+
+| Tool | What it does |
+| - | - |
+| `exec` | Run a command and wait (default timeout 120 s; above 600 s it runs detached and is followed). Returns exit code, stdout, stderr (last 32 KB each). |
+| `exec_background` | Start a command in the background, returns a processId. |
+| `command_status` | Is a background command running, and its exit code. |
+| `command_output` | Output of a background command, as a tail or from byte offsets. |
+| `command_kill` | Stop a background command and its children. |
+
+### Files
+
+| Tool | What it does |
+| - | - |
+| `read_file` | Read a file (utf8 or base64, cut at 200 KB). |
+| `write_file` | Create or overwrite a file. |
+| `list_files` | List a folder. |
+| `search_files` | Find files by name glob. |
+| `find_in_files` | Grep file contents. |
+| `replace_in_files` | Replace literal text in files. |
+| `upload_url` | Signed PUT URL to upload a file of any size. |
+| `download_url` | Signed GET URL to download a file. |
+
+### Access and network
+
+| Tool | What it does |
+| - | - |
+| `expose_port` | Publish a port on a URL (http) or a raw endpoint (tcp, udp). |
+| `desktop_url` | Start the desktop (or browser-only session) and return its URL. |
+| `desktop_screenshot` | PNG screenshot of the desktop, returned as an image. |
+| `network_set` | Set the outbound (open, deny, allow list) and inbound policy. |
+
+### Snapshots
+
+| Tool | What it does |
+| - | - |
+| `snapshot_save` | Save a sandbox's disk under a name to start new sandboxes from. |
+| `snapshot_list` | Automatic snapshots of one sandbox. |
+| `saved_snapshot_list` | Saved (named) snapshots. |
+
+### Integrated agents
+
+| Tool | What it does |
+| - | - |
+| `agent_prompt` | Give a task to the coding agent inside the sandbox (provider, model, effort, conversation). Waits for the final answer by default. |
+| `agent_events` | Messages, tool calls and turn ends of the agent; poll with `after`. |
+| `agent_steer` | Add guidance to the running turn. |
+| `agent_interrupt` | Stop the running turn. |
+
+### Account and docs
+
+| Tool | What it does |
+| - | - |
+| `environment_list` | Saved environments (variables, secret files, repos, setup script). |
+| `limits` | Whether a sandbox can start now, quotas, machine types and prices. |
+| `docs_search` | Search the documentation index (`/llms.txt`). |
+| `docs_read` | Read one documentation page as markdown (`/docs/<page>.md`). |
+
+## Embedding (Go)
+
+```go
+import shipmcp "github.com/VishiATChoudhary/ship/internal/mcp"
+
+s := shipmcp.NewServer(client.New(apiURL, apiKey)) // *mcp.Server with every tool
+_ = shipmcp.ServeStdio(ctx, s)
+
+// shipd: per-request bearer auth, stateless streamable HTTP
+mux.Handle("/mcp", shipmcp.NewHTTPHandler("http://127.0.0.1:8080", nil))
+```
+
+
+<!-- page: /docs/sdks.md -->
+
+# SDKs
+
+Ship has two official SDKs that wrap the REST API (`/api/v1`, described in
+[api/openapi.yaml](../api/openapi.yaml)):
+
+| SDK | Package | Source |
+| - | - | - |
+| Python 3.9+ | `ship-sdk` (import `ship_sdk`) | [sdk/python](../sdk/python) |
+| TypeScript / JavaScript | `@ship-sandbox/sdk` | [sdk/typescript](../sdk/typescript) |
+
+Both read `SHIP_API_KEY` and `SHIP_API_URL` from the environment, retry 429 and 503 responses
+on idempotent requests with jittered backoff (honoring `Retry-After`), send an `Idempotency-Key`
+on every create and fork, send `X-Ship-Confirm-Delete` on deletes, and verify webhook signatures.
+
+## Configure
+
+```bash
+export SHIP_API_KEY=ship_...                       # ship api-key create sdk --preset ci
+export SHIP_API_URL=https://ship.example.com       # default http://localhost:8080
+```
+
+## Python
+
+```bash
+pip install ship-sdk
+```
+
+```python
+from ship_sdk import Ship
+
+ship = Ship()
+with ship.create(type="default") as sb:            # waits until ready, deletes at the end
+    print(sb.exec("uname -a").stdout)
+    out = sb.run_command("npm ci && npm test")     # long command, survives reconnects
+    print(out.exit_code)
+    sb.files.write("notes.txt", "hello")
+    print(sb.host(3000).url)
+    run = sb.prompt("Fix the failing test", provider="claude-code")
+    print(run.result)
+```
+
+The async client `AsyncShip` has the same API (`await sb.exec(...)`, `async for ev in sb.stream(...)`).
+Harbor users can run trials on Ship with `-e ship_sdk.integrations.harbor:ShipEnvironment`.
+More in the [Python README](../sdk/python/README.md).
+
+## TypeScript
+
+```bash
+npm install @ship-sandbox/sdk
+```
+
+```ts
+import { Ship } from "@ship-sandbox/sdk";
+
+const ship = new Ship();
+await using sb = await ship.create({ type: "default" });   // deletes at scope end
+console.log((await sb.exec("uname -a")).stdout);
+for await (const ev of sb.stream("npm test")) if (ev.type === "stdout") process.stdout.write(ev.data ?? "");
+await sb.files.write("notes.txt", "hello");
+console.log((await sb.host(3000)).url);
+const run = await sb.prompt("Fix the failing test", { provider: "claude-code" });
+console.log(run.result);
+```
+
+Runs on Node 18+, Bun and Deno with no dependencies. Eve agents can use Ship sandboxes through
+`@ship-sandbox/sdk/eve`. More in the [TypeScript README](../sdk/typescript/README.md).
+
+## Webhooks
+
+Ship signs deliveries with `Ship-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>`.
+
+```python
+from ship_sdk import verify_webhook
+event = verify_webhook(secret, raw_body, headers["Ship-Signature"])
+```
+
+```ts
+import { verifyWebhook } from "@ship-sandbox/sdk";
+const event = await verifyWebhook(secret, rawBody, req.headers.get("ship-signature"));
+```
+
+## Regenerating
+
+The OpenAPI file, the Python models and the TypeScript types are generated from the Go types in
+`pkg/api` and the endpoint table in `sdk/tools/endpoints.py`:
+
+```bash
+python3 sdk/tools/gen.py
+```
+
+
+<!-- page: /docs/self-hosting.md -->
+
+# Deploying Ship on bare metal
+
+This turns one Ubuntu 24.04 server with `/dev/kvm` into a Ship host that runs every
+sandbox as a Cloud Hypervisor VM. It covers Hetzner dedicated servers step by step and
+any other provider (OVH, Leaseweb, your own rack) in general.
+
+What you get:
+
+* `shipd` on `0.0.0.0:8080` (systemd unit `shipd.service`, config `/etc/ship/shipd.yaml`)
+* Caddy on :80/:443 terminating TLS for `api.<domain>` and `*.<hostDomain>`
+* Cloud Hypervisor (pinned, static binary) and EFI firmware in `/opt/ship`
+* a ZFS pool for sandbox disks and snapshots (`<pool>/ship/...`)
+* nftables: a host baseline (`/etc/nftables.conf`, table `inet ship_host`) plus the runtime
+  table `inet ship` that shipd manages
+* the base VM image `ubuntu-24.04` imported as `<pool>/ship/images/ubuntu-24.04@base`
+
+## Requirements
+
+* x86_64 (Intel VT-x or AMD-V) or arm64 server with virtualization enabled in the BIOS
+* Ubuntu 24.04 (server, minimal is fine)
+* a disk or partition for ZFS (NVMe recommended); the OS can live on a small RAID1
+* a domain whose DNS you control: `api.<domain>` and `*.<hostDomain>` must point at the
+  server (A, and AAAA if you have IPv6)
+* for wildcard certificates: an API token of a DNS provider supported by
+  [caddy-dns](https://github.com/caddy-dns) (Cloudflare, Hetzner DNS, Route53, ...)
+
+## Hetzner dedicated server
+
+1. **Order** an AX (AMD) or EX (Intel) server. Both have VT-x/AMD-V enabled.
+2. **Rescue system**: in Robot, activate the Linux rescue system, reset the server and SSH
+   in as root.
+3. **installimage**: run `installimage`, choose Ubuntu 24.04. In the editor:
+   * keep software RAID for the OS but make it small, and leave the rest of the disks for
+     ZFS. With two NVMe disks a good layout is:
+
+     ```
+     SWRAID 1
+     SWRAIDLEVEL 1
+     PART /boot/efi esp 256M
+     PART /boot ext4 1G
+     PART / ext4 60G
+     ```
+
+     installimage puts the remaining space nowhere; afterwards create one partition per
+     disk for ZFS (`sgdisk -n 0:0:0 -t 0:bf01 /dev/nvme0n1`, same for `nvme1n1`).
+   * set `HOSTNAME`.
+   Save, confirm, `reboot`.
+4. **IPv6**: Hetzner gives every server a `/64` (Robot, "IPs"). installimage configures
+   `<prefix>::2/64` on the uplink with gateway `fe80::1`. Ship gives sandbox *i* the address
+   `<prefix>::1000+i` (as `/128`, gateway `fe80::1` on its TAP) and answers neighbor
+   discovery for it on the uplink (`proxy_ndp`), so it works whether the `/64` is routed or
+   on-link. Pass the prefix as `--ipv6-prefix <prefix>::/64`. Keep `::1` to `::fff` for the
+   host.
+5. **Firewall in Robot**: either disable the Hetzner stateless firewall or allow TCP 22,
+   80, 443, 22000-38383 (sandbox SSH) and 40000-49999 (raw ports), plus ICMP.
+6. **Install Ship**:
+
+   ```bash
+   git clone https://github.com/VishiATChoudhary/ship && cd ship
+   # a mirror of two partitions:
+   zpool create -o ashift=12 -o autotrim=on -O compression=lz4 -O atime=off \
+     tank mirror /dev/nvme0n1p5 /dev/nvme1n1p5
+   export HETZNER_API_TOKEN=...   # Hetzner DNS API token, for the wildcard certificate
+   ./deploy/install.sh --domain ship.example.com --email you@example.com \
+     --dns-provider hetzner --dns-env HETZNER_API_TOKEN \
+     --ipv6-prefix 2a01:4f8:abcd:1234::/64 \
+     --shipd-url https://github.com/VishiATChoudhary/ship/releases/latest/download/shipd-linux-amd64.tar.gz \
+     --build-image
+   ```
+
+   `install.sh` imports an existing pool named `tank`. To let it create one on a single
+   device instead, pass `--zfs-device /dev/nvme1n1` (this erases the device).
+7. **DNS**: `api.ship.example.com` and `*.sb.ship.example.com` A/AAAA records to the server.
+8. **Check**: `systemctl status shipd caddy`, `curl https://api.ship.example.com/api/v1/health`,
+   then create a sandbox with the CLI.
+
+Note: if the caddy-dns plugin needs a differently named variable inside the Caddyfile,
+edit `/etc/caddy/Caddyfile` (the `dns <provider> {env.VAR}` line) and
+`/etc/systemd/system/caddy.service.d/dns.conf`.
+
+## Generic host (OVH, Scaleway, own hardware)
+
+1. Install Ubuntu 24.04 and check `ls /dev/kvm`. If it is missing, enable VT-x/AMD-V (or
+   SVM) in the BIOS.
+2. Create a ZFS pool yourself or let the script do it:
+   * `--zfs-device /dev/sdb` for a whole spare disk, or
+   * `--zfs-file 100G` for a sparse file-backed pool (testing only, slower; a unit
+     `ship-zpool-import.service` imports it at boot).
+3. Run `./deploy/install.sh --domain <domain> ... --build-image`.
+4. Without a DNS API, use on-demand TLS: `--tls ondemand`. Caddy then requests a
+   certificate for each sandbox hostname on its first request, after asking shipd
+   (`/internal/tls-ask`) whether the name is valid. Mind Let's Encrypt rate limits with
+   many short-lived sandboxes; DNS-01 with one wildcard is preferred.
+5. IPv6 is optional. If the provider routes a `/64` to you, pass `--ipv6-prefix`.
+   OVH: the `/64` is on-link, which is what `proxy_ndp` handles.
+
+## Upgrades and restarts
+
+* `systemctl restart shipd` does not stop sandboxes. `shipd.service` uses
+  `KillMode=process`, Cloud Hypervisor runs in its own process group, and the driver
+  rediscovers running VMs from `/var/lib/ship/vms/<id>/state.json` (it checks
+  `/proc/<pid>/cmdline` against the API socket path, so a reused pid is never mistaken
+  for a VM).
+* Rebuilding the base image: `images/sandbox/vm/build-vm-image.sh --replace`. The old
+  image is renamed, so sandboxes cloned from it keep working.
+* A host reboot stops all VMs. On the next start shipd forgets them and sandboxes resume
+  from their latest snapshot as usual.
+
+## Ports and firewall
+
+| Port | Who | Notes |
+| - | - | - |
+| 22/tcp | host SSH | |
+| 80, 443/tcp, 443/udp | Caddy | ACME, API, sandbox URLs, desktop |
+| 8080/tcp | shipd | reachable only from sandboxes (their gateway) and localhost |
+| 10053/udp+tcp | DNS proxy | guest port 53 is redirected here; closed to the outside |
+| 22000 + i | sandbox *i* SSH | DNAT to guest :22, `inbound: ship-only` limits sources |
+| 40000-49999 | raw ports | DNAT to guest ports (`ExposeRawPort`) |
+
+Do not install Docker on the host: it sets the iptables FORWARD policy to drop and breaks
+sandbox NAT. Nested Docker inside sandboxes is fine.
+
+## Config keys used by the cloudhypervisor driver
+
+shipd passes `driverOptions` unchanged to the driver
+(`cloudhypervisor.ConfigFromOptions`). All keys are optional. The defaults are in
+parentheses.
+
+```yaml
+driver: cloudhypervisor
+driverOptions:
+  binary: /opt/ship/bin/cloud-hypervisor           # Cloud Hypervisor executable
+  firmware: /opt/ship/firmware/CLOUDHV.fd          # CLOUDHV_EFI.fd on arm64
+  stateDir: /var/lib/ship/vms                      # one directory per sandbox
+  storage: zfs                                     # zfs | reflink
+  zfsDataset: tank/ship                            # images/, sb/, saved/, browse/, trash/ below it
+  reflinkDir: /var/lib/ship/disks                  # for storage: reflink (XFS reflink=1 or Btrfs)
+  defaultImage: ubuntu-24.04                       # used when a start names no image
+  keepAutoSnapshots: 30                            # auto snapshots kept per sandbox; stop snapshots are always kept
+  publicHost: ""                                   # host name/IP in SSH and raw port endpoints (first uplink IPv4)
+  nested: auto                                     # auto | on | off (auto: on for x86_64 when kvm nested=1)
+  reserveMemoryMB: 2048                            # memory kept for the host
+  reserveVCPU: 1                                   # host threads kept for the host
+  cpuOvercommit: 4                                 # guest vCPUs per host thread
+  memoryOvercommit: 1.0                            # guest MB per host MB
+  maxMachines: 0                                   # 0 = limited by the address pool
+  shutdownTimeoutSeconds: 20                       # ACPI power button grace before kill
+  network:
+    pool: 10.88.0.0/16                             # one /30 per sandbox: host .1, guest .2
+    uplink: ""                                     # interface of the default route
+    ipv6Prefix: ""                                 # public /64 for sandboxes (address ::1000+i)
+    apiPort: 8080                                  # shipd port reachable by guests in every mode
+    dnsPort: 10053                                 # local DNS proxy port
+    upstreamDns: []                                # default: /run/systemd/resolve/resolv.conf
+    sshPortBase: 22000                             # sandbox i: host port base+i -> guest :22
+    rawPortMin: 40000                              # raw port DNAT range
+    rawPortMax: 49999
+    blocked: [169.254.0.0/16]                      # always unreachable from guests (the pool is added)
+    mtu: 1500
+```
+
+Values shipd should take from the driver:
+
+* `Driver.GuestNetwork(id)` returns the `agentapi.GuestNetwork` for `/v1/configure`.
+  Optional: the guest already applies the same values at boot from the config disk.
+* `Driver.HostAddress(id)` returns the sandbox's gateway address, for a `ship.internal`
+  entry in `Config.Hosts` (the API port and DNS are always reachable there).
+* `Machine.SSHEndpoint` is `<publicHost>:<22000+i>`.
+
+## How a VM is assembled
+
+For a sandbox with id `sb_x` the driver:
+
+1. clones the disk from `tank/ship/images/<image>@base` (or a snapshot, for forks and
+   restores) to `tank/ship/sb/sb_x` and grows it to the size's disk;
+2. allocates `10.88.x.y/30`, creates TAP `ship<i>`, and adds the sandbox's chains to the
+   `inet ship` nftables table;
+3. writes `/var/lib/ship/vms/sb_x/config.img`, a 4 MB ext4 disk labelled `SHIPCFG` with
+   the agent token, hostname and a systemd-networkd unit. `ship-config.service` in the
+   guest copies these into place before networkd and ship-agent start;
+4. runs `cloud-hypervisor --api-socket ... --cpus boot=N[,nested=on] --memory size=..M
+   --firmware ... --disk path=<zvol>,image_type=raw,direct=on path=config.img,readonly=on
+   --net tap=ship<i>,mac=02:53:48:.. --vsock cid=..,socket=vsock.sock --serial file=serial.log
+   --console off --rng src=/dev/urandom`.
+
+shipd reaches the agent through `vsock.sock` (`CONNECT 1024`). The serial console is in
+`serial.log` in the sandbox's state directory.
+
+## Troubleshooting
+
+* `journalctl -u shipd`, `/var/lib/ship/vms/<id>/ch.log` (hypervisor) and `serial.log` (guest).
+* `nft list table inet ship` shows the per-sandbox rules (`sb<i>_out`, `sb<i>_in`, the
+  `sb<i>_dns4` sets filled by the DNS proxy).
+* `zfs list -t all -r tank/ship` shows disks, snapshots and saved copies.
+* No egress from a guest: check `sysctl net.ipv4.ip_forward`, that Docker is not installed,
+  and `nft list ruleset | grep masquerade`.
+
+
+<!-- page: /docs/architecture.md -->
+
+# Ship architecture
+
+Ship is an open-source, self-hostable agent sandbox platform. Each sandbox is a full
+Ubuntu machine (root, systemd, Docker, SSH, desktop) that you can stop, resume and fork,
+driven from a CLI, SDKs, a REST API, or MCP. It is designed to run on one cheap bare-metal
+server and scale out to more.
+
+The public API is shape-compatible with boat.dev's v1 API where practical (same paths,
+same camelCase field names, same `{ok, type, ...}` envelope), so existing integrations can
+switch by changing the base URL.
+
+## Binaries
+
+| Binary | Where it runs | Job |
+| - | - | - |
+| `shipd` | the host (bare metal or a dev laptop) | control plane: REST API, auth, scheduler, lifecycle, snapshots, edge proxy for public URLs and desktop, SSH tunnel, integrated agents, AI proxy, webhooks, OTel, dashboard. Also the node runtime (drives VMs or containers). |
+| `ship` | your laptop, CI, or an agent | CLI that mirrors the API. `ship mcp` is a stdio MCP server. |
+| `ship-agent` | inside every sandbox | guest agent: exec, PTY, files, processes, command history, port forwarding, desktop and computer-use helpers. |
+
+## Layout
+
+```
+cmd/shipd        cmd/ship        cmd/ship-agent
+pkg/api          public REST types (shared by server, Go client, CLI, MCP)
+pkg/client       Go client for the public API
+pkg/agentapi     guest agent protocol types
+internal/server  HTTP handlers, middleware (auth, rate limit, idempotency, envelope)
+internal/store   SQLite persistence
+internal/core    domain services (sandboxes, snapshots, envs, keys, orgs, limits, usage)
+internal/agents  integrated coding-agent harnesses (prompt, steer, interrupt, events)
+internal/aiproxy AI credentials proxy (real keys never enter a sandbox)
+internal/edge    public URL reverse proxy, desktop, raw TCP ports, SSH tunnel
+internal/runtime Driver interface; runtime/docker (dev, macOS) and runtime/cloudhypervisor (prod)
+internal/storage zfs and reflink disk backends for cloudhypervisor
+internal/netpol  nftables + DNS allow-list proxy for cloudhypervisor
+internal/agentclient  Go client for the guest agent
+internal/guest   guest agent implementation
+internal/cli     CLI commands        internal/mcp  MCP tools (stdio + HTTP)
+sdk/python  sdk/typescript   images/sandbox   deploy/   docs/   web/   skills/
+```
+
+## Request path
+
+```
+client --HTTPS--> Caddy (TLS) --> shipd :8080
+   api.<domain>/api/v1/...        -> internal/server
+   <sub>-<port>.<hostDomain>      -> internal/edge -> agent /v1/forward -> 127.0.0.1:<port> in sandbox
+shipd --(vsock | TCP)--> ship-agent  (HTTP/1.1, bearer agent token)
+```
+
+Every call that touches the inside of a sandbox (exec, files, processes, forward, PTY)
+goes through the guest agent. Drivers only provide a way to dial the agent
+(`Driver.DialAgent`), so the edge proxy, SSH tunnel and exec code are driver independent.
+
+## Runtime drivers
+
+`runtime.Driver` (internal/runtime/driver.go) owns machines, disks, snapshots, network.
+
+* **cloudhypervisor** (production, Linux + /dev/kvm). One Cloud Hypervisor process per
+  sandbox, booting the Ubuntu image with EFI firmware. Disk = ZFS zvol cloned from the base
+  image (or reflink raw file on XFS/Btrfs). Snapshot every minute (`zfs snapshot`, crash
+  consistent) and at stop (after guest `sync` + `vm.pause`). Fork = `zfs clone`. Stop keeps
+  the paused VM for 10 minutes so a quick resume keeps memory and processes. Networking:
+  one TAP per VM with a /30, NAT out, per-sandbox nftables chains, DNS allow-list proxy,
+  optional public IPv6 from the host /64. Nested virtualization is passed through.
+* **docker** (development, CI, macOS). One privileged systemd container per sandbox from the
+  `ship-sandbox` image. Snapshot = `docker commit`. Network policy is best effort.
+
+## Lifecycle
+
+States (API names): `provisioning` -> `ready`/`idle` (`running` while an agent prompt runs) ->
+`archiving` -> `archived` (stopped) ; `error`; deleted. Auto-stop defaults to 1 h after create
+or resume (`ttlSeconds`, `null` = never). Stopped disks are kept 14 days by default.
+
+## Security model
+
+* Sandboxes are VMs (KVM). Network policy is enforced on the host, outside the guest.
+* API keys are hashed (sha256) at rest. Credentials (AI keys, GitHub tokens, secret files)
+  are encrypted with a master key (AES-256-GCM).
+* Sandboxes receive a sandbox-bound API key (can only act on their own sandbox) and an AI
+  proxy token instead of real provider keys.
+* Public URLs are token gated unless made public. Webhooks are HMAC-SHA256 signed.
+
+
+<!-- page: /docs/integrated-agents.md -->
+
+# internal/agents, internal/credentials, internal/aiproxy: wiring guide
+
+This is what shipd (internal/server, internal/core) calls and implements. All three
+packages depend only on `pkg/api`, `pkg/agentapi`, `internal/agentclient` and each other.
+Errors that map to HTTP implement:
+
+```go
+HTTPStatus() int
+ErrorCode() string
+ErrorDetails() map[string]any
+```
+
+(`*agents.Error` and `*credentials.Error`). Map any error with these methods to
+`api.ErrorBody{Status, Code, Message: err.Error() minus the code prefix or e.Message, Error.Details}`.
+
+## 1. internal/credentials
+
+```go
+sealer, err := credentials.NewAESGCMBase64(masterKeyB64) // 32-byte key; or NewAESGCM([]byte)
+creds := credentials.NewService(store credentials.Store, sealer credentials.Sealer)
+```
+
+Implement `credentials.Store` in SQLite (or use `credentials.NewMemStore()` in tests). A profile
+is one JSON blob (`credentials.MarshalProfile` / `UnmarshalProfile`); secrets inside are sealed.
+
+```go
+type Store interface {
+	GetProfile(ctx context.Context, id string) (*Profile, error)          // ErrNotFound
+	ListProfiles(ctx context.Context, ownerID string) ([]*Profile, error) // "" = all, oldest first
+	PutProfile(ctx context.Context, p *Profile) error
+	DeleteProfile(ctx context.Context, id string) error
+	GetProxy(ctx context.Context, ownerID string) (*ProxySetting, error) // ErrNotFound when never set
+	PutProxy(ctx context.Context, s *ProxySetting) error
+}
+```
+
+Handlers (ownerID = user or org id that owns the profile; `ref` = profile id or name, "" or
+"default" = the default profile; org access checks are the server's job):
+
+| Endpoint | Call |
+| - | - |
+| GET /credential-profiles | `creds.List(ctx, ownerID) ([]api.CredentialProfile, error)` |
+| POST /credential-profiles | `creds.Create(ctx, ownerID, api.CreateProfileRequest) (api.CredentialProfile, error)` |
+| PUT /credential-profiles/{p} | `creds.Update(ctx, ownerID, ref, api.UpdateProfileRequest)` |
+| DELETE /credential-profiles/{p} | `creds.Delete(ctx, ownerID, ref, inUse func(profileID string) bool) error` (409 is_default / in_use) |
+| PUT /credential-profiles/{p}/keys/{credential} | `creds.SetKey(ctx, ownerID, ref, kind, api.ValueRequest)` (400 not_an_api_key for sign-ins) |
+| DELETE .../keys/{credential} | `creds.DeleteKey(ctx, ownerID, ref, kind)` |
+| GET .../accounts/{credential} | `creds.Accounts(ctx, ownerID, ref, kind) (profileID string, []api.CredentialAccount, error)` |
+| POST .../accounts/{credential} | `creds.AddAccount(ctx, ownerID, ref, kind, api.ValueRequest)` (keepCurrent honored; also how sign-ins are stored: claude-subscription = setup-token, chatgpt-subscription = auth.json text, kimi-subscription = credentials JSON, bedrock = `{"accessKeyId","secretAccessKey","sessionToken","region"}` or `{"apiKey","region"}`) |
+| PUT .../accounts/{credential}/{account}/active | `creds.SwitchAccount(ctx, ownerID, ref, kind, account)` (id, 1-based index, or label suffix like "…7f3a") |
+| DELETE .../accounts/{credential}/{account} | `creds.ForgetAccount(ctx, ownerID, ref, kind, account)` |
+| PUT .../custom-apis/{name} | `creds.SetCustomAPI(ctx, ownerID, ref, name, api.ValueRequest{Value, BaseURL})` |
+| DELETE .../custom-apis/{name} | `creds.DeleteCustomAPI(ctx, ownerID, ref, name)` |
+| GET/PUT /ai-proxy | `creds.Proxy(ctx, ownerID) (ProxySetting, error)`, `creds.SetProxy(ctx, ownerID, enabled)` |
+
+Runtime lookups by profile id: `creds.ResolveID(ctx, ownerID, ref)`, `creds.Snapshot(ctx, profileID) (*Snapshot, error)`,
+`creds.Connected(ctx, profileID) ([]string, error)`, `creds.Active / Failover / CustomAPI` (used by the proxy),
+`creds.CheckProfileProvider(ctx, profileID, provider, proxied) error` and the pure
+`credentials.CheckProvider(provider string, connected []string, proxied bool) error`, which returns
+409 `provider_not_configured` with a setup hint (details: provider, credentials, getItAt, hint).
+`credentials.ProviderCredentials(provider)` lists the kinds each harness can use.
+
+## 2. internal/aiproxy
+
+```go
+proxy := aiproxy.New(resolver aiproxy.Resolver, creds /* *credentials.Service */, usage aiproxy.UsageRecorder)
+mux.Handle("/ai/", proxy) // proxy.Prefix defaults to "/ai"
+```
+
+Routes: `/ai/anthropic/*`, `/ai/openai/*`, `/ai/chatgpt/*` (ChatGPT sign-in, Codex backend),
+`/ai/openrouter/*`, `/ai/deepseek/*`, `/ai/moonshot/*`, `/ai/mistral/*`, `/ai/xai/*`,
+`/ai/opencode/*`, `/ai/custom/<NAME>/*`. The token comes from `x-api-key` or
+`Authorization: Bearer` (custom APIs: any header or query value). Errors: 401
+`missing_proxy_token` / `invalid_proxy_token`, 403 `ai_access_blocked`, 409 `provider_not_configured`,
+502 `upstream_error`. On 401/429 upstream with several accounts it switches the credential to the
+next account (persisted) and retries (`proxy.Failover = false` to turn off).
+
+Server implements:
+
+```go
+type Resolver interface {
+	ResolveToken(ctx context.Context, token string) (aiproxy.Grant, error) // aiproxy.ErrUnknownToken if unknown
+}
+type Grant struct{ SandboxID, ProfileID, OwnerID string; Blocked bool }
+
+type UsageRecorder interface {
+	RecordUsage(ctx context.Context, rec aiproxy.UsageRecord) error // UPSERT adding counters per (sandbox, profile, owner, day, credential, model)
+}
+type UsageQuerier interface { // optional, for the read endpoints
+	QueryUsage(ctx context.Context, f aiproxy.UsageFilter) ([]aiproxy.UsageRecord, error)
+}
+```
+
+Token lifecycle: at each sandbox start, if the sandbox is proxied, `tok := aiproxy.NewToken()`,
+store `aiproxy.HashToken(tok)` -> (sandbox, profile, owner); drop the sandbox's tokens on stop.
+`aiproxy.NewMemResolver()` and `aiproxy.NewMemUsage()` are in-memory versions.
+
+Read endpoints:
+
+```go
+since := aiproxy.SinceDays(time.Now(), days)                      // ?days=, default 30
+recs, _ := usage.QueryUsage(ctx, aiproxy.UsageFilter{SandboxID: id, Since: since})
+resp := aiproxy.SandboxUsage(id, blocked, proxied, since, recs)   // GET /sandboxes/{id}/ai-usage -> api.SandboxAIUsage
+recs, _ = usage.QueryUsage(ctx, aiproxy.UsageFilter{OwnerID: owner, Since: since})
+acct := aiproxy.AccountUsage(since, recs, func(sandboxID string) bool { return blocked })  // GET /ai-usage -> api.AIUsage
+```
+
+## 3. internal/agents
+
+```go
+svc := agents.NewService(store agents.Store, events agents.EventSink, host agents.Host, agents.Config{})
+svc.Recover(ctx)   // once at startup: re-attaches running turns, re-queues queued ones
+defer svc.Close()  // on shutdown: detaches without touching state (harnesses keep running)
+```
+
+Server implements (in-memory versions: `agents.NewMemStore()`, `agents.NewMemEvents()`):
+
+```go
+type Store interface {
+	PutConversation(ctx context.Context, c *agents.ConversationRecord) error
+	GetConversation(ctx context.Context, sandboxID, id string) (*agents.ConversationRecord, error) // agents.ErrNotFound
+	ListConversations(ctx context.Context, sandboxID string) ([]*agents.ConversationRecord, error)
+	PutRun(ctx context.Context, r *agents.RunRecord) error
+	GetRun(ctx context.Context, sandboxID, promptID string) (*agents.RunRecord, error) // agents.ErrNotFound
+	ListRuns(ctx context.Context, f agents.RunFilter) ([]*agents.RunRecord, error)       // oldest first; f.SandboxID "" = all
+}
+// Both records are plain JSON-serializable structs: store each as a blob keyed by
+// (sandboxId, id) / (sandboxId, promptId), with an index on status for ListRuns{Active}.
+
+type EventSink interface {
+	// Assign Seq (per sandbox, increasing), ID ("evt_<seq>") and Timestamp if zero.
+	AppendEvent(ctx context.Context, sandboxID string, ev api.Event) (api.Event, error)
+}
+type EventReader interface { // optional; svc.Events uses it
+	ListEvents(ctx context.Context, sandboxID string, f agents.EventFilter) ([]api.Event, error)
+}
+// agents.EventFilter{Types, ConversationID, PromptID, AfterSeq, Limit} has Match(ev) for SQL-less filtering.
+// The same sink can hold lifecycle events (sandbox.ready, ...); follow=1 is the server's job.
+
+type Host interface {
+	Guest(ctx context.Context, sandboxID string) (agents.Guest, error) // agents.ClientGuest{C: agentclient} adapts the guest client
+	PrepareTurn(ctx context.Context, sandboxID, provider string) (agents.TurnContext, error)
+	SetRunning(sandboxID string, running bool) // sandbox state running <-> ready/idle
+	KeepAlive(sandboxID string)                // push the auto-stop deadline (called every Config.KeepAliveEvery)
+}
+type TurnContext struct {
+	Env map[string]string // usually agents.HarnessEnv(setup) (fresh tokens/keys), may be nil if /etc/ship/env has it
+	Cwd string            // first repo path, "" = /home/user
+}
+```
+
+`PrepareTurn` is called at prompt time (to fail fast) and before each harness start. Suggested:
+resolve the sandbox's credential profile and proxy state, then
+`credentials.CheckProvider(provider, connected, proxied)`.
+
+Handlers:
+
+| Endpoint | Call |
+| - | - |
+| POST /sandboxes/{id}/prompt | `svc.Prompt(ctx, id, api.PromptRequest) (api.PromptRun, error)` -> wrap in `api.PromptResponse{type: "prompt.queued"}`, 202 |
+| GET /sandboxes/{id}/prompts/{promptId} | `svc.GetPrompt(ctx, id, promptID) (api.PromptRun, error)` |
+| POST /sandboxes/{id}/steer | `svc.Steer(ctx, id, api.SteerRequest) (api.SteerResponse, error)` (`?conversation=` -> req.Conversation); 409 no_running_turn |
+| POST /sandboxes/{id}/interrupt?conversation= | `svc.Interrupt(ctx, id, conversation string) (stopped int, error)` -> LifecycleResponse type prompt.interrupted |
+| GET /sandboxes/{id}/conversations | `svc.Conversations(ctx, id) (api.ConversationList, error)` |
+| GET /sandboxes/{id}/events | `svc.Events(ctx, id, agents.EventFilter) ([]api.Event, error)` |
+| GET /provider-models | `svc.ProviderModels(connected []string, proxied bool) api.ProviderModels` |
+
+Lifecycle hooks: call `svc.SandboxStopped(ctx, id)` before stopping a sandbox (marks queued and
+running prompts interrupted, keeps sessions so a later prompt resumes). `svc.Running(id)` reports
+whether the sandbox has a running turn.
+
+Config files and env for the guest `agentapi.Config` (at every configure):
+
+```go
+setup := agents.CredentialSetup{
+	Snapshot:     snap,                       // creds.Snapshot(ctx, profileID); nil when the env passes no AI credentials
+	Proxy:        proxied,                    // owner's or paying org's switch, or env proxyAiCredentials
+	ProxyBaseURL: "https://api.<domain>/ai",  // as reachable from inside the sandbox
+	ProxyToken:   tok,                        // aiproxy.NewToken() for this start
+}
+cfg.Files = append(cfg.Files, agents.HarnessFiles(env.Harness /* *api.HarnessCustomization, may be nil */, setup)...)
+for k, v := range agents.HarnessEnv(setup) { cfg.Env[k] = v }
+```
+
+`HarnessFiles` writes house rules (~/AGENTS.md, ~/CLAUDE.md, ~/.claude/CLAUDE.md and each
+harness's own rules file), MCP servers for every harness with the built-in `computer` server
+(`ship-agent mcp-computer`, stdio) always first, skills (the built-in `ship` skill plus the
+environment's) into every harness skills dir, and credential config (Codex model provider and
+auth.json, OpenCode provider base URLs, pi models.json, Vibe provider, Kimi credentials).
+Paths use `~/`; owner `user`. The guest must create parent directories.
+
+## Harness invocations (internal/agents/harness_*.go)
+
+| Provider (aliases) | Command | Steer |
+| - | - | - |
+| claude (claude-code) | `claude -p --output-format stream-json --input-format stream-json --verbose --replay-user-messages --dangerously-skip-permissions [--model] [--effort] [--settings '{"fastMode":true}'] [--resume S \| --session-id NEW]`, IS_SANDBOX=1; prompt and steers are stream-json user messages on stdin | native |
+| codex | `codex exec --json --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check [-m] [-c model_reasoning_effort=..] [-c service_tier=..] [resume S] -`, prompt on stdin | fallback |
+| pi, prime (prime-agent) | `pi --mode rpc [--provider P --model M] [--thinking ..] [--session FILE]`, `{"type":"prompt"}` / `{"type":"steer"}` / `{"type":"get_state"}` on stdin | native |
+| opencode | `opencode run --format json --auto --thinking --standalone [--model provider/model#variant] [--session S] -- PROMPT` | fallback |
+| kimi (kimi-code) | `kimi --print --output-format stream-json --mcp-config-file ~/.kimi-code/mcp.json [--model] [--thinking\|--no-thinking] --session S --command PROMPT` | fallback |
+| mistral | `vibe --prompt PROMPT --output streaming --auto-approve [--resume S]`, VIBE_ACTIVE_MODEL | fallback |
+
+Fallback steer: SIGINT the process, then resume the same session with "Continue what you were
+doing, with this new instruction ..." in the same prompt run (mode `fallback`). A steer that arrives
+after the harness reported done runs right after (mode `late`, or `native-continued` for Claude).
+Interrupt: SIGINT, then TERM, then KILL (InterruptGrace apart) to the process group.
+Switching harness inside a conversation starts a new native session seeded with the transcript.
+
+The model catalog is `catalog.yaml` (embedded); edit it to change models and defaults.
+
+
+<!-- page: /docs/guest-agent.md -->
+
+# ship-agent (guest agent)
+
+`ship-agent` runs as root inside every sandbox (systemd unit `ship-agent.service`) and
+serves the protocol documented in `pkg/agentapi/agentapi.go`. shipd talks to it with
+`internal/agentclient`.
+
+## Build
+
+```sh
+# production guest binaries (static, no cgo)
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "-X github.com/VishiATChoudhary/ship/internal/guest.Version=$(git describe --always --dirty)" -o bin/ship-agent-linux-arm64 ./cmd/ship-agent
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-X github.com/VishiATChoudhary/ship/internal/guest.Version=$(git describe --always --dirty)" -o bin/ship-agent-linux-amd64 ./cmd/ship-agent
+```
+
+Install it as `/usr/local/bin/ship-agent`.
+
+## Run
+
+```
+ship-agent [serve] [--listen auto|vsock|tcp|vsock,tcp] [--tcp-addr :7070] [--vsock-port 1024]
+ship-agent version
+ship-agent mcp-computer          # stdio MCP server: screenshot, click, type, key, scroll, ... on DISPLAY :1
+ship-agent host <port> [--public] [--localhost] [--title T] [--protocol http|tcp|udp]
+ship-agent self                  # print this sandbox (GET /api/v1/sandboxes/{id})
+```
+
+* `--listen auto` (default, env `SHIP_AGENT_LISTEN`) listens on vsock port 1024 when
+  `/dev/vsock` exists, and on TCP `:7070` (env `SHIP_AGENT_TCP_ADDR`).
+* Token: `SHIP_AGENT_TOKEN`, else `/etc/ship/agent-token` (re-read on every request, so the
+  driver can rotate it). Requests without the token get 401.
+* `host` and `self` use `SHIP_API_URL`, `SHIP_API_KEY` (sandbox-bound key) and
+  `SHIP_SANDBOX_ID`, falling back to `/etc/ship/env` (written by `/v1/configure`).
+
+Suggested unit (the image builder owns the real one):
+
+```ini
+[Unit]
+Description=Ship guest agent
+After=network-pre.target
+[Service]
+ExecStart=/usr/local/bin/ship-agent serve
+Restart=always
+RestartSec=1
+# Detached commands must survive an agent restart: only kill the agent itself.
+KillMode=process
+[Install]
+WantedBy=multi-user.target
+```
+
+## Files and state
+
+| Path | What |
+| - | - |
+| `/etc/ship/config.json` | last applied `agentapi.Config` (0600) |
+| `/etc/ship/env` | config env, `KEY="value"` (systemd `EnvironmentFile` compatible) |
+| `/etc/profile.d/ship.sh` | the same env as `export KEY='value'` for login shells |
+| `/etc/ship/desktop.env` | size / mode of the last `/v1/desktop/start` (read by the desktop units) |
+| `/etc/ship/desktop-background.png` | `desktopBackgroundPng` from the config |
+| `/var/lib/ship-agent/history/<commandId>.json` | one record per command (all modes) |
+| `/var/lib/ship-agent/processes/<commandId>/{stdout,stderr}.log` | command output |
+| `/var/lib/ship-agent/setup.log`, `setup.json` | setup output and state |
+
+## Behaviour notes
+
+* **Exec**: `bash -lc <command>` as `user` (default) or any existing user, with HOME, USER,
+  LOGNAME, SHELL, PATH, config env, then request env. cwd defaults to `/home/user`; relative
+  cwd and file paths resolve against it, `~/` too.
+  * sync: timeout 30 s default, 600 s max; the process group gets SIGKILL on timeout or
+    when the client disconnects. Output per stream is capped at 1 MiB in the response
+    (truncation flags) and 64 MiB in the log. `oomKilled` is set when the process died by
+    SIGKILL that we did not send and the kernel `oom_kill` counter moved.
+  * stream: NDJSON `attached`, `stdout`/`stderr` (with `nextOffset`), `heartbeat` after
+    15 s of silence, `exit`. Optional `timeoutSeconds`; disconnecting kills the command.
+  * detached: own session (setsid), output written straight to the log files by the child,
+    so it survives client disconnects and agent restarts. `keepStdin` keeps a stdin pipe for
+    `/v1/processes/{pid}/stdin`. `processId == pid == pgid`.
+* **Attach** (`/v1/processes/{pid}/stream`) follows the log files from the given offsets
+  and ends with `exit`; after 10 minutes it sends `reconnect` with offsets. Chunks never
+  split a UTF-8 character. Status without offsets returns the last `tailBytes` (16 KiB
+  default); with offsets it returns up to 1 MiB after them and `more`.
+* **Signals** go to the process group. `DELETE /v1/processes/{pid}` sends TERM, then KILL
+  after 5 s. Record statuses: running, exited, timed_out, killed, failed (could not start),
+  lost (the agent restarted and the process was gone, or it was adopted and exited later,
+  so its exit code is unknown). Adoption checks pid, boot id and `/proc` start time.
+* **History**: newest first, `mode` filter (`commands` = everything but `process`), `q`
+  case-insensitive substring, `cursor` = last commandId of the previous page, `limit` max
+  500. Keeps the newest 5000 records.
+* **Files**: read max 5 MiB (else 413 `file_too_large`; use `/v1/files/raw`). Default read
+  encoding is utf8, or base64 when the content is not valid UTF-8. Writes are atomic, keep
+  the previous owner and mode of an existing file, and new files or directories inside
+  `/home/user` belong to `user`. Search: glob on names (`*.go` at any depth, `**` for
+  segments), find: literal or Go regexp; both skip `.git` and `node_modules`, cap results
+  (1000) and set `truncated`. Raw GET of a directory streams a tar with paths relative to
+  it; raw PUT with `extract=1` extracts a tar (no entries or symlinks outside the target).
+* **Forward**: `Upgrade: ship-tcp`; the target is dialed before the 101, so a closed port is
+  a 502 `connection_refused`. For 127.0.0.1 a refused connection is retried on the primary
+  IPv4 and `::1`.
+* **PTY**: `Upgrade: ship-pty`, frames as in `pkg/agentapi/x_guest.go`: resize payload is
+  cols, rows (uint16 BE each); the exit frame carries an int32 BE exit code (128+n for a
+  signal). Login shell of the user (or `bash -lc cmd`), `TERM=xterm-256color`.
+* **Configure** is idempotent: hostname (`/etc/hostname`, `hostname`), timezone, a managed
+  block in `/etc/hosts` (`127.0.1.1 <hostname>` plus `hosts`), env files, files (base64,
+  mode, owner), authorized keys (deduplicated), guest network (only when `network` is set:
+  `ip link/addr/route replace`, `/etc/resolv.conf`), desktop background, then a background
+  job that clones repos (skips existing paths) and, when `runSetup` is set and the
+  generation is new, runs each repo `setupScript` (in the repo) and the main `setupScript`
+  (in home) with `bash -l` as `user`. With `setupBlocking` (or a blocking repo script) the
+  call waits for the job. A job interrupted by an agent restart is reported as failed.
+* **Desktop**: starts `ship-desktop.service`, `ship-vnc.service` and `ship-novnc.service`
+  when they exist (restart when size or mode changed), else starts Xvfb `:1`, an xfce4 or
+  openbox session, x11vnc on 5901 and websockify/noVNC on 6080 directly. `browserOnly`
+  launches Chrome or Chromium in kiosk mode with `--user-data-dir=~/.config/ship-chrome/<profile>`.
+  Screenshots try ImageMagick `import`, then `scrot`, then `xwd` with a built-in converter.
+  Recording uses ffmpeg x11grab (default `~/recordings/recording-<time>.mp4`), stopped
+  with `q` so the mp4 is finalized.
+
+## Tests
+
+```sh
+go test ./internal/guest/ ./internal/agentclient/ ./pkg/agentapi/
+```
+
+The unit and end-to-end tests run unprivileged on macOS and Linux: `guest.TestConfig`
+roots home, state and /etc paths in a temp dir and turns off system actions (user
+switching, chown, hostname, ip). The end-to-end tests drive a real agent over HTTP with
+`agentclient` (exec modes, history and restart recovery, files, tar, forward, PTY,
+configure and setup).
+
+Linux integration (builds a linux binary, runs it as root in a privileged `ubuntu:24.04`
+container with a real `user` account, restarts the agent mid-test):
+
+```sh
+SHIP_AGENT_IT=1 go test -run TestLinuxIntegration -v ./internal/guest/
+SHIP_AGENT_IT_DESKTOP=1 go test -run TestLinuxDesktop -v ./internal/guest/   # installs Xvfb etc.
+```
+
+
+<!-- page: /docs/sandbox-image.md -->
+
+# images/sandbox
+
+The Ship sandbox OS: Ubuntu 24.04 (amd64 or arm64) with systemd, SSH, Docker, language
+toolchains, coding agent CLIs and a desktop. One script, `provision.sh`, builds it for every
+runtime driver:
+
+| File | Purpose |
+| - | - |
+| `provision.sh` | idempotent root provisioning. `SHIP_IMAGE_TARGET=docker\|vm`, `SHIP_SLIM=1` skips desktop and agent CLIs, `SHIP_IMAGE_VERSION`, optional `SHIP_AGENT_BINARY`. Optional pieces (agent CLIs, browser) only warn on failure. |
+| `units/` | `ship-agent.service` (enabled), `ship-desktop`, `ship-vnc`, `ship-novnc` (installed, disabled; the agent starts them on demand) |
+| `desktop-session.sh` | Xvfb :1 1280x800 + xfce session, run by `ship-desktop.service` as `user` |
+| `Dockerfile` | docker driver image: provision.sh with target docker, systemd as PID 1, `STOPSIGNAL SIGRTMIN+3` |
+| `build.sh` | builds `cmd/ship-agent` for linux and the docker image. `--slim`, `--arch`, `--tag`, `--stub-agent` |
+| `wine.sh` | optional add-on: WineHQ stable + winetricks (amd64 only) |
+| `vm/` | VM image builder (owned by the cloud-hypervisor builder; reuses provision.sh) |
+
+```sh
+images/sandbox/build.sh                                 # ship-sandbox:latest, full
+images/sandbox/build.sh --slim --tag ship-sandbox:slim  # fast test image (about 2 minutes)
+```
+
+What is installed: user `user` (uid 1000, passwordless sudo, bash), openssh-server (keys only,
+host keys generated on first boot), git, curl, wget, jq, ripgrep, fd, build-essential,
+python3 + pip + venv + pipx + uv, Node.js 22 + npm + bun, Go (latest), Docker Engine with the
+compose and buildx plugins (`user` is in the `docker` group). Full images add the agent CLIs
+(claude-code, codex, opencode, pi, kimi-cli, mistral-vibe) and the desktop stack (Xvfb, xfce4,
+x11vnc, noVNC + websockify, xdotool, imagemagick, scrot, ffmpeg, Chrome on amd64, Chromium
+from the xtradeb PPA on arm64). `/etc/ship/image-version` and `/etc/ship/image-target` record
+the build.
+
+Notes for the docker target:
+
+* Nested Docker uses the `vfs` storage driver: overlay2 cannot stack on the container's
+  overlay root and fuse-overlayfs fails to exec binaries on Docker Desktop. vfs is slower
+  and uses more disk but keeps `/var/lib/docker` in the container filesystem, so snapshots
+  (`docker commit`) include inner images.
+* Units that cannot work in a container (udev, getty, kernel mounts, timesyncd, apt timers)
+  are masked.
+
+
+<!-- page: /docs/research/bare-metal.md -->
+
+# Hosting research: cheapest hardware for KVM microVM sandboxes
+
+Date: 2026-11-27
+
+Scope: rentable hardware for a self-hostable boat.dev clone (Ubuntu microVMs on Cloud Hypervisor/KVM, ZFS on NVMe, nested virt inside sandboxes, public HTTPS URLs, SSH). Prices are excl. VAT. "Verified" means read on the provider's own page on 2026-11-27. "Recent source" means a dated third-party page from 2026. "Unverified" means the figure could not be confirmed this session (page blocked, JS-only, or conflicting sources).
+
+## TL;DR
+
+| Pick | Choice | Price | Cost per 4 vCPU / 8 GB sandbox-hour |
+|---|---|---|---|
+| Cheapest single node to start | **Hetzner EX44** (i5-13500, 14C/20T, 64 GB, 2x512 GB NVMe) | €59/mo, €0 setup, no minimum term (verified) | ~$0.012 at 100% fill, ~$0.017 at 70% fill (8 sandboxes) |
+| Best price/perf for production nodes | **Hetzner AX42** (Ryzen 7 PRO 8700GE, 8C/16T Zen 4, 64 GB DDR5 ECC, 2x DC Gen4 NVMe) | €99/mo + €49 setup (verified) | ~$0.023 at 100%, ~$0.032 at 70% (7 sandboxes) |
+| Best for API-driven autoscaling | **phoenixNAP Bare Metal Cloud s1.c1.small / s2.c1.small** (E-2276G or E-2356G, 6C/12T, 64 GB, 1 TB NVMe) | $0.16 to $0.17/h, hourly, API + Terraform (hourly price verified, monthly not shown) | ~$0.032 to $0.034 (5 sandboxes) |
+
+boat.dev reference (from brief, not re-verified): small $0.018/h, medium (4 vCPU / 8 GB) $0.036/h, large $0.072/h, xlarge $0.20/h. A Hetzner EX44 or AX42 node lands 1.1x to 3x below boat.dev's medium price before ops overhead. Hourly bare-metal clouds land near boat.dev's price, so they suit burst capacity, not the base fleet. Cloud VMs with nested virt cost 3.5x to 4x boat.dev and are fallback/dev only.
+
+Notable runner-ups:
+- **OVH Rise-S** (Ryzen 7 9700X, 64 GB DDR5, NVMe) at about €64.99/mo + equal setup would be about $0.015/sandbox-h. Price is **unverified** (OVH pages are JS-rendered; sources show $61 to $77). It includes IPv4, a /64 IPv6, and anti-DDoS. Worth checking manually; it may beat AX42 on price/perf.
+- **Scaleway Elastic Metal** has hourly billing and an API, starting at €0.077/h or €27.99/mo per Scaleway's own page snippet. A third-party listing shows EM-A610R-NVMe at €39.99/mo. The pricing page returned 403, so this is **unverified**. If it holds, it is a cheaper API-driven alternative to phoenixNAP in the EU.
+- **Latitude.sh m4.metal.medium** (16 cores, 128 GB, 2x1.9 TB NVMe, 2x10 Gbps) at $0.62/h is the best-hardware hourly option, about $0.041/sandbox-h (verified).
+
+## Comparison table
+
+KVM column: all bare metal exposes VT-x/AMD-V to you, so KVM and nested KVM (sandbox runs its own VMs) work. Cloud VM rows depend on nested virt.
+
+| Provider / model | Monthly | Setup | CPU (C/T) | RAM | NVMe | Traffic | IPv4 / IPv6 | Locations | API / billing | Min term | KVM | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Hetzner EX44 | €59 | €0 | i5-13500, 6P+8E / 20T | 64 GB DDR4 | 2x512 GB | Unlimited, 1 Gbit/s | 1 IPv4 incl. per EX page (extra €1.70/mo); /64 IPv6 | DE, FI | Robot API (order + reset + rescue), monthly prorated | None | Yes | Verified |
+| Hetzner AX41 | €59 | €0 | Ryzen 5 3600, 6/12 | 64 GB DDR4 | 2x512 GB | Unlimited | Same as above | DE, FI | Robot API | None | Yes | Verified |
+| Hetzner AX42 | €99 | €49 | Ryzen 7 PRO 8700GE, 8/16 | 64 GB DDR5 ECC | 2x1.92 TB DC Gen4 (options to 2x7.68 TB) | Unlimited | Same | DE, FI | Robot API | None | Yes | Verified (one Nov 2026 blog says €97.30) |
+| Hetzner AX102 | €259 | €129 | Ryzen 9 7950X3D, 16/32 | up to 128 GB DDR5 ECC | 2x1.92 TB DC | Unlimited | Same | DE, FI | Robot API | None | Yes | Verified |
+| Hetzner AX162 | €614 | €304 | EPYC 9454P, 48/96 | up to 512 GB DDR5 ECC reg | DC NVMe (mapping unclear) | Unlimited | Same | DE, FI | Robot API | None | Yes | Verified |
+| Hetzner EX63 | from €149 | €74 | Core Ultra 7 265 (8P+12E) | 64 to 192 GB DDR5 ECC | 2x1 TB+ | Unlimited | Same | DE, FI | Robot API | None | Yes | Verified |
+| Hetzner Auction, cheapest NVMe (i7-7700) | €77 | €0 | 4/8 | 64 GB | 2x512 GB | Unlimited | IPv4 €1.70/mo | DE, FI only | Robot API | None | Yes | Recent source (16 Nov 2026 snapshot) |
+| Hetzner Auction, EPYC 7401P | €254 | €0 | 24/48 | 128 GB ECC | 2x960 GB | Unlimited | IPv4 €1.70/mo | DE, FI | Robot API | None | Yes | Recent source |
+| OVH Kimsufi KS-C | $13.30 | $13.30 | E5-1650v2, 6/12 | 32 GB | 1x120 GB SATA SSD (no NVMe) | Unlimited, 500 Mbit/s | IPv4 + IPv6 | EU, CA, US | OVH API | 1 mo | Yes (old Ivy Bridge) | Verified price, "soon available" (no stock) |
+| OVH Kimsufi KS-B | $11.10 | $11.10 | E5-1620v2, 4/8 | 32 GB | 1x120 GB SATA | 500 Mbit/s | IPv4 + IPv6 | EU, CA, US | OVH API | 1 mo | Yes | Verified price, no stock |
+| OVH So you Start SYS-2 | $33.68 first yr ($42.10 list) | $42.10 | Xeon-D 2141I, 8/16 | not shown | not shown | not shown | IPv4 + /64 | EU, CA | OVH API | 1 mo | Yes | Partly verified, "soon available" |
+| OVH Rise-S | ~€64.99 (USD $61 to $77 seen) | ~= 1 month | Ryzen 7 9700X, 8/16 | 64 GB DDR5 | NVMe | Unmetered public (1 Gbit/s class) | IPv4 + /64 IPv6 incl. | EU, CA, US, APAC | OVH API, 1/12/24 mo terms | 1 mo | Yes | Unverified |
+| OVH Rise-1 | $64 to $70 | ~= 1 month | Xeon-E 2386G, 6/12 | 32 to 128 GB | NVMe | Unmetered | IPv4 + /64 | Multi | OVH API | 1 mo | Yes | Unverified |
+| Scaleway Elastic Metal entry | from €27.99/mo or €0.077/h | Monthly: 1-month commitment fee (refunded after 12 mo); hourly: none | EM-A range (Ryzen/Atom class) | varies | EM-A610R-NVMe has NVMe | 1 Gbit/s | IPv4 + IPv6 | PAR, AMS, WAW | Full API, hourly | None (hourly) | Yes | Unverified (page 403) |
+| Scaleway EM-A610R-NVMe | €39.99 | commitment fee | Ryzen PRO 3600 class, 6/12 (assumed) | 32 GB (assumed) | 2x NVMe | 1 Gbit/s | IPv4 + IPv6 | PAR, AMS | API | None | Yes | Unverified (third party) |
+| Scaleway Dedibox | not found | | | | | | | PAR, AMS | Monthly only | 1 mo | Yes | Unverified |
+| Latitude.sh m4.metal.small | $296 ($0.41/h) | $0 | EPYC 4244P, 6 cores | 48 GB | 2x960 GB | 20 TB out free, inbound unlimited, 2x10 Gbps | IPv4 + IPv6 (block size unverified) | 8 sites (US, BR, EU, APAC) | Full API + Terraform, hourly; monthly 50% and yearly 65% cheaper than hourly | None | Yes | Verified |
+| Latitude.sh f4.metal.small | $398 ($0.55/h) | $0 | EPYC 4484PX, 12 cores | 96 GB | 2x960 GB | 20 TB | as above | 7 sites | as above | None | Yes | Verified |
+| Latitude.sh m4.metal.medium | $456 ($0.62/h) | $0 | EPYC 9124, 16 cores | 128 GB | 2x480 GB + 2x1.9 TB | 20 TB | as above | 6 sites | as above | None | Yes | Verified |
+| phoenixNAP BMC s0.d1.small | ~$50.87/mo, $0.08/h | $0 | E3-1240v3, 4/8 | 16 GB | 2x240 GB SATA SSD | 15 TB free (5 TB SG) | IPv4 + IPv6 | PHX, ASH, CHI, SEA, AMS, SG (list unverified) | Full API + Terraform, hourly, reservations cheaper | None | Yes | Verified hourly |
+| phoenixNAP BMC s1.c1.small | n/a, $0.16/h | $0 | E-2276G, 6/12 | 64 GB | 1x1 TB | 15 TB | as above | as above | as above | None | Yes | Verified hourly |
+| phoenixNAP BMC s2.c1.small | n/a, $0.17/h | $0 | E-2356G, 6/12 | 64 GB | 1x1 TB | 15 TB | as above | as above | as above | None | Yes | Verified hourly |
+| Vultr Bare Metal E-2286G | $185 ($0.275/h); a $120 2x480 GB SSD variant also reported | $0 | 6/12 | 32 GB | 2x960 GB | 5 TB | IPv4 + /64 IPv6 | 30+ regions | Full API, hourly | None | Yes | Unverified (page 403) |
+| Cherry Servers | from ~$0.091/h | $0 | plan table did not load | | | | | LT, AMS, CHI, SG, STO, FRA, TYO | API + Terraform, hourly | None | Yes | Unverified |
+| Hivelocity instant E-2236 | $97 | $0 | 6/12 | 16 GB | 480 GB SSD | 20 TB @ 1 Gbps | IPv4 | 40+ DCs | API + Terraform | 1 mo | Yes | Verified (too little RAM) |
+| Hivelocity E-2388G | $461 | $0 | 8/16 | 128 GB | 7.68 TB NVMe | 20 TB @ 10 Gbps | IPv4 | many | API | 1 mo | Yes | Verified |
+| Leaseweb | quote-based; listings ~€90 to €100+ | varies | varies | | | | | EU, US, APAC | API exists; dedicated is monthly | 1 mo+ | Yes | Unverified |
+| OneProvider | entry dedicated ~$11 to $12 (Atom, SATA) | varies | | | | | | many | dedicated monthly; hourly only for cloud | 1 mo | Yes | Unverified |
+| Contabo dedicated | all out of stock on 2026-11-27 | some | AMD Ryzen to EPYC | | | Unlimited fair use | | 11 locations | Monthly | 1 mo | Yes | Verified out of stock |
+
+### Cloud VM fallbacks (nested virt)
+
+| Provider | Nested virt status (2026) | Example shape | On-demand price | Notes |
+|---|---|---|---|---|
+| AWS EC2 | GA Feb 2026 on C8i/M8i/R8i, expanded (per current user guide) to C8id/M8id/R8id, -flex variants, X8i, C7i/M7i/R7i, I7i. KVM and Hyper-V as L1. No extra charge. Graviton not supported at launch. | m8i.2xlarge (8 vCPU, 32 GB) | ~$0.42/h (unverified, extrapolated from m7i) | Verified feature, unverified price |
+| GCP | Supported on Intel-based VMs for years (N2, C3, etc.) | n2-standard-8 (8 vCPU, 32 GB) | ~$0.39/h us-central1 (unverified) | |
+| Azure | Supported on specific sizes (Dv3+/Ev3+ and newer) | D8s_v5 | ~$0.38/h (unverified) | |
+| DigitalOcean | Conflicting: a 2024 staff answer says Droplets support nested KVM, older posts say no; not an advertised feature | n/a | n/a | Do not rely on it |
+| Hetzner Cloud | Not supported per 2026 third-party comparison | n/a | n/a | Use Hetzner dedicated instead |
+| Oracle Ampere A1 free tier | 4 OCPU / 24 GB Arm free. Nested virt on A1 VMs not available (unverified); Cloud Hypervisor does run on aarch64 but needs /dev/kvm | VM.Standard.A1.Flex | $0 | Only useful as control plane or for a non-KVM fallback |
+
+Note on cloud VMs: sandboxes would be L2 guests, so "nested virt inside sandboxes" becomes L3. Treat that as unsupported on all cloud VM options.
+
+## Cost math
+
+Assumptions:
+- Sandbox = 4 vCPU / 8 GB (boat.dev medium, $0.036/h).
+- CPU overcommit 2x: sellable vCPUs = (host threads - 2 reserved for host, networking, ZFS) x 2.
+- RAM overcommit 1.2x: sellable GB = (host RAM - reserve) x 1.2. Reserve = 4 GB on 16 to 48 GB hosts, 8 GB on 64 GB hosts, 12 GB on 128 GB hosts (host OS, Cloud Hypervisor overhead, ZFS ARC capped low). 1.2x RAM overcommit assumes KSM, free page reporting, or balloon reclaim on idle sandboxes.
+- Sandboxes per host N = min(floor(sellable vCPU / 4), floor(sellable GB / 8)).
+- 730 h/month. EUR to USD at 1.15 (assumption, not checked). Hetzner prices include €1.70/mo IPv4 for safety. Setup fees excluded (AX42 €49 over 12 months adds under 4%).
+- Disk is not the bottleneck for these counts with ZFS clones from a base snapshot, except on 120 GB Kimsufi boxes.
+- "70% fill" = average sold capacity on a fixed monthly fleet. Hourly providers can run closer to 85 to 90% if autoscaled.
+
+| Node | Threads / RAM | CPU-limited | RAM-limited | N | $/sandbox-h at 100% | at 70% fill | vs boat.dev $0.036 |
+|---|---|---|---|---|---|---|---|
+| OVH Kimsufi KS-C ($13.30) | 12 / 32 | 5 | 4 | 4 | $0.0046 | $0.0065 | 5.5x cheaper (no NVMe, 120 GB, no stock) |
+| Hetzner EX44 (€60.70) | 20 / 64 | 9 | 8 | 8 | $0.0120 | $0.0171 | 2.1x to 3x cheaper |
+| OVH Rise-S (~€64.99, unverified) | 16 / 64 | 7 | 8 | 7 | $0.0146 | $0.0209 | 1.7x to 2.5x cheaper |
+| Scaleway EM-A610R-NVMe (€39.99, unverified, specs assumed) | 12 / 32 | 5 | 4 | 4 | $0.0158 | $0.0225 | 1.6x to 2.3x cheaper |
+| Hetzner AX41 (€60.70) | 12 / 64 | 5 | 8 | 5 | $0.0191 | $0.0273 | 1.3x to 1.9x cheaper |
+| Hetzner AX42 (€100.70) | 16 / 64 | 7 | 8 | 7 | $0.0227 | $0.0324 | 1.1x to 1.6x cheaper |
+| Hetzner Auction EPYC 7401P (€255.70) | 48 / 128 | 23 | 17 | 17 | $0.0237 | $0.0338 | 1.1x to 1.5x cheaper |
+| Hetzner AX102 (€260.70) | 32 / 128 | 15 | 17 | 15 | $0.0274 | $0.0391 | about equal at 70% |
+| phoenixNAP s1.c1.small ($0.16/h) | 12 / 64 | 5 | 8 | 5 | $0.032 | n/a (hourly) | 1.1x cheaper |
+| phoenixNAP s2.c1.small ($0.17/h) | 12 / 64 | 5 | 8 | 5 | $0.034 | n/a | about equal |
+| Hetzner Auction i7-7700 (€78.70) | 8 / 64 | 3 | 8 | 3 | $0.0413 | $0.059 | more expensive |
+| Latitude m4.metal.medium ($0.62/h) | 32 / 128 (threads assumed 2x cores) | 15 | 17 | 15 | $0.041 | n/a | 1.15x more expensive |
+| Latitude f4.metal.small ($0.55/h) | 24 / 96 | 11 | 13 | 11 | $0.050 | n/a | 1.4x more expensive |
+| Vultr E-2286G ($185, unverified) | 12 / 32 | 5 | 4 | 4 | $0.063 | $0.090 | 1.8x more expensive |
+| Latitude m4.metal.small ($0.41/h) | 12 / 48 | 5 | 6 | 5 | $0.082 | n/a | 2.3x more expensive |
+| GCP n2-standard-8 (~$0.39/h, unverified) | 8 / 32 | 3 | 4 | 3 | ~$0.13 | n/a | 3.6x more expensive |
+| AWS m8i.2xlarge (~$0.42/h, unverified) | 8 / 32 | 3 | 4 | 3 | ~$0.14 | n/a | 3.9x more expensive |
+| Hivelocity E-2236 ($97) | 12 / 16 | 5 | 1 | 1 | $0.133 | n/a | not viable |
+
+Other boat.dev tiers scale linearly on the same nodes: on an EX44, a small (2 vCPU / 4 GB) costs about $0.006/h vs boat.dev $0.018, large (8 / 16) about $0.024 to $0.034 vs $0.072. The xlarge ($0.20/h at boat.dev) needs a 128 GB host to fit more than one per box; on the EPYC 7401P auction box it costs about $0.09 to $0.14/h.
+
+Takeaway: with 2x CPU overcommit, consumer 64 GB boxes are balanced between CPU and RAM. Bigger boxes become RAM-bound under the 1.2x RAM limit, so 128 GB is the right size for a 32-thread host and the large EPYC boxes need 256 GB+ to pay off.
+
+## Provider notes
+
+- **Hetzner dedicated (AX/EX):** Cheapest verified NVMe boxes with unlimited traffic and no minimum term. Hetzner raised prices three times in 2026 (setup fees in Feb, monthly on 1 Apr, new orders on 15 Jun). Sources disagree on the exact new-order prices; the matrix pages on 2026-11-27 show AX41 €59, AX42 €99 (+€49 setup), EX44 €59. Re-check at order time. The Robot API covers server ordering (including auction), reset, rescue, and IPs, so it can provision, but delivery of new (non-auction) servers can take hours to days. Hetzner dedicated uses MAC filtering on the switch port: run a routed setup (host routes the /64 and any extra IPs to VMs) rather than bridging guest MACs. Expect abuse handling around public sandboxes (outbound scanning, crypto mining) to be your problem; Hetzner sends netscan abuse notices and can lock the server.
+- **Hetzner Server Auction:** No setup fee, prices fall over time, DE/FI only. Nov 2026 snapshot: cheapest €77 (i7-7700, 64 GB, 2x512 NVMe), median €105, IPv4 €1.70. It was €57 cheapest on 1 Oct 2026, so prices move a lot. After June 2026 new AX servers are often cheaper than equivalent auction boxes; the auction mostly pays off for high-RAM EPYC/Xeon boxes. Auction stock changes constantly, so verify on hetzner.com/sb.
+- **OVHcloud:** Kimsufi (KS-B $11.10, KS-C $13.30) is the cheapest KVM-capable hardware anywhere, but it is SATA, 120 GB, 500 Mbit/s, old Ivy Bridge Xeons, and listed "soon available" (out of stock). Rise-S (Ryzen 7 9700X, 64 GB DDR5) is the interesting one: if €64.99 holds it beats Hetzner AX42 per sandbox, and OVH includes IPv4, a /64 IPv6, and anti-DDoS. OVH says Kimsufi, So you Start, and Rise are not affected by its H2 2026 dedicated price changes. OVH's API can order and reinstall. Setup fees usually equal one month on non-commit terms. Eco pages are JS-rendered, so prices here are unverified.
+- **Scaleway:** Elastic Metal is the EU's API-first, hourly bare metal. Monthly billing charges a one-month commitment fee, refunded after 12 months; hourly has no commitment. A promo that waived fees on EM-A610R-NVMe has ended. A June 2026 price increase hit some EM-I/EM-L models. Dedibox is monthly only. Pricing page blocked automated fetch, so verify manually.
+- **Latitude.sh:** Modern EPYC 4004/9004 hardware, 2x10 Gbps, 20 TB egress, full API and Terraform, hourly billing, many locations including LATAM. Too expensive per sandbox on hourly, but monthly (50% off hourly per their page) or yearly (65% off) drops m4.metal.medium to about $0.021 or $0.015 per sandbox-hour. Note the monthly prices on the page ($456 for m4.metal.medium) look like hourly x 730, so the discount claim needs checking.
+- **phoenixNAP Bare Metal Cloud:** Cheapest hourly bare metal with 64 GB and NVMe ($0.16/h), full API, Terraform, Pulumi, and reservations for discounts. Hardware is older Xeon E-2200/E-2300 (6 cores), so per-core speed is fine but density is low. 15 TB free bandwidth. Good burst tier for autoscaling.
+- **Vultr Bare Metal:** Full API and hourly, many regions, but 32 GB RAM on the entry plan makes it RAM-bound and expensive per sandbox. Pricing page blocked; figures unverified.
+- **Cherry Servers:** Hourly and API-driven, from ~$0.091/h, EU-heavy. Plan table did not render; unverified.
+- **Leaseweb:** Mostly quote-based for dedicated, monthly contracts. Not a fit for a cheap start.
+- **Hivelocity:** API and Terraform, no setup fees, but instant inventory is either 16 GB (useless here) or $461 for 128 GB.
+- **OneProvider:** Cheap reseller dedicated boxes (Atom, SATA). Hourly only on its cloud line. Not recommended.
+- **Contabo dedicated:** All out of stock on 2026-11-27.
+
+## Caveats
+
+- Many prices could not be verified on the provider page (OVH, Scaleway, Vultr, Cherry, Leaseweb, OneProvider were JS-rendered or blocked). Everything marked unverified must be checked before committing.
+- Hetzner new-order pricing changed in April and June 2026 and sources disagree; the matrix pages fetched today are the best reference, but VAT, IPv4, and location surcharges are not fully clear.
+- Overcommit math assumes bursty agent workloads. CPU-heavy tenants (builds, test suites) make 2x CPU overcommit visible as steal time. Use cgroup CPU weights and per-sandbox quotas.
+- 1.2x RAM overcommit requires memory reclaim (balloon device, free page reporting, or KSM). Without it, plan for 1.0x, which cuts EX44 to 7 sandboxes ($0.014/h).
+- Nested virt inside sandboxes needs `kvm_intel nested=1` or `kvm_amd nested=1` on the host and Cloud Hypervisor's nested support; it is reliable on bare metal but not on cloud VMs (L3).
+- Intel hybrid CPUs (EX44 E-cores) give uneven per-vCPU speed. Pin or group vCPUs if users notice.
+- Consumer boards (AX41, EX44, auction i7) lack ECC, which matters for ZFS integrity. AX42/AX102 and EPYC boxes have ECC.
+- Public HTTPS URLs and SSH: a single IPv4 per host is enough if a reverse proxy (wildcard DNS + wildcard TLS) fronts sandbox HTTP and an SSH gateway multiplexes by user/host key. Per-sandbox IPv6 from the /64 is free on Hetzner and OVH.
+- Exchange rate (€1 = $1.15) and cloud VM prices are assumptions.
+- boat.dev prices come from the brief and were not re-verified.
+
+## Sources
+
+- https://www.hetzner.com/dedicated-rootserver/matrix-ax/
+- https://www.hetzner.com/dedicated-rootserver/matrix-ex/
+- https://docs.hetzner.com/robot/general/server-auction-faqs
+- https://ployz.dev/blog/hetzner-server-auction
+- https://docs.hetzner.com/general/infrastructure-and-availability/price-adjustment/
+- https://www.tomshardware.com/tech-industry/hetzner-to-raise-prices-by-up-to-37-percent-from-april-1
+- https://heise.de/-11333037
+- https://webhosting.today/hetzner-has-now-raised-prices-three-times-in-2026/
+- https://news.ycombinator.com/item?id=47120145
+- https://eco.ovhcloud.com/en/kimsufi/
+- https://eco.ovhcloud.com/en/
+- https://eco.us.ovhcloud.com/rise/
+- https://www.ovhcloud.com/en/bare-metal/rise
+- https://www.ovhcloud.com/en-ie/bare-metal/rise/rise-le-1/
+- https://us.ovhcloud.com/resources/blog/dedicated-servers-price-change-for-the-second-half-of-2026/
+- https://valebyte.com/en/providers/ovh/
+- https://www.scaleway.com/en/pricing/elastic-metal
+- https://www.scaleway.com/en/elastic-metal
+- https://www.scaleway.com/elastic-metal-signup
+- https://www.scaleway.com/en/blog/a-transparent-update-on-scaleway-pricing/
+- https://www.whtop.com/plans/scaleway.com/146079
+- https://www.latitude.sh/pricing
+- https://phoenixnap.com/bare-metal-cloud/instances
+- https://blogs.vultr.com/Introducing-a-New-Vultr-Bare-Metal-Plan-for-185-per-Month
+- https://onedollarvps-com.pages.dev/pricing/vultr-pricing
+- https://www.cherryservers.com/pricing/dedicated-servers
+- https://www.hivelocity.net/dedicated-servers/
+- https://getdeploying.com/leaseweb
+- https://oneprovider.com/onecloud/pricing
+- https://contabo.com/en/dedicated-servers/
+- https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/amazon-ec2-nested-virtualization.html
+- https://aws.amazon.com/about-aws/whats-new/2026/02/amazon-ec2-nested-virtualization-on-virtual
+- https://aws.amazon.com/about-aws/whats-new/2026/06/nested-virtualization-intel-us-gov-cloud/
+- https://www.infoq.com/news/2026/03/aws-ec2-nested-virtualization/
+- https://www.theregister.com/2026/02/17/nested_virtualization_aws_ec2/
+- https://cloud.google.com/compute/docs/instances/nested-virtualization/overview
+- https://oneuptime.com/blog/post/2026-02-16-how-to-enable-nested-virtualization-on-an-azure-virtual-machine/view
+- https://www.digitalocean.com/community/questions/does-digitalocean-support-nested-kvm-now
+- https://www.ssdnodes.com/blog/hetzner-alternatives-2026/
