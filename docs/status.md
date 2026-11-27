@@ -21,6 +21,10 @@ Last updated 2026-11-27.
   (login, new, exec, scp, host, snapshot, fork, list, delete), `ship mcp` over stdio
   (tools/list, sandbox_list, exec), and the Python SDK (create, exec, files, stream, stop,
   resume, fork, delete). The TypeScript SDK passes the same script against shipd with the fake driver.
+* **Docker driver** against Docker Desktop with the slim image and the real agent: the full
+  conformance suite (start, snapshot, pause, tree/read, resume reusing the container, start from
+  snapshot, restart, network deny/allow/open, saved snapshot after disk delete), also with forced
+  layer flattening. Network policy there is best effort (outbound only, inside the container).
 * **Guest agent** inside a privileged Ubuntu 24.04 container: every endpoint, user switching,
   PTY, forward, agent restart with process adoption, desktop start, input and screenshot.
 
@@ -35,7 +39,7 @@ Last updated 2026-11-27.
 
 ## Not verified yet
 
-* The Docker driver against a running engine (Docker Desktop on the dev Mac is down).
+* shipd end to end on the Docker driver (Docker Desktop on the dev Mac went down after the disk filled).
 * The full sandbox image (desktop, Docker, Node, coding agents): needs about 15 GB free; it is
   built and tested by `.github/workflows/vm-image.yml` on GitHub runners.
 * x86_64 nested virtualization, public IPv6 from a real /64, the reflink storage backend on

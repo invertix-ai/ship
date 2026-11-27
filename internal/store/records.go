@@ -76,6 +76,8 @@ type APIKey struct {
 	Revoked     bool            `json:"revoked"`
 	RevokedAt   *time.Time      `json:"revokedAt,omitempty"`
 	RotatedFrom string          `json:"rotatedFrom,omitempty"`
+	// ClientID tags keys minted as OAuth access tokens (Sign in with Ship).
+	ClientID string `json:"clientId,omitempty"`
 }
 
 // HostedPort is a port exposed on a public URL.
