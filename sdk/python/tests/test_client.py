@@ -266,6 +266,8 @@ def test_prompt_wait(ship: Ship, api: FakeAPI):
 def test_events_pagination_and_follow(ship: Ship, api: FakeAPI):
     def events(req, p):
         if req.url.params.get("follow") == "1":
+            if req.url.params.get("after") == "evt_3":  # reconnect after a dropped stream
+                return httpx.Response(200, content=ndjson({"id": "evt_4", "seq": 4, "type": "message"}))
             return httpx.Response(200, content=ndjson({"type": "heartbeat"}, {"id": "evt_3", "seq": 3, "type": "message"}))
         if req.url.params.get("after") == "evt_1":
             return {"ok": True, "events": [{"id": "evt_2", "seq": 2, "type": "turn.completed"}], "pageInfo": {"hasMore": False}}
@@ -275,7 +277,21 @@ def test_events_pagination_and_follow(ship: Ship, api: FakeAPI):
     sb = ship.sandbox("sb_1")
     assert [e.seq for e in sb.events(prompt="p1")] == [1, 2]
     assert api.calls("GET", "/sandboxes/sb_1/events")[0].url.params["prompt"] == "p1"
-    assert [e.id for e in sb.events(follow=True)] == ["evt_3"]
+    got = []
+    for e in sb.events(follow=True):
+        got.append(e.id)
+        if len(got) == 2:
+            break
+    assert got == ["evt_3", "evt_4"]
+
+
+def test_create_retries_idempotency_in_progress(ship: Ship, api: FakeAPI):
+    api.on("POST", "/sandboxes", [
+        httpx.Response(409, json={"ok": False, "type": "error", "code": "idempotency_in_progress"}),
+        {"ok": True, "sandbox": sandbox_json()},
+    ])
+    assert ship.create().id == "sb_1"
+    assert len(api.calls("POST", "/sandboxes")) == 2
 
 
 def test_list_paginates(ship: Ship, api: FakeAPI):

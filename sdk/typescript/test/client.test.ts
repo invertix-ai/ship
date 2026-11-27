@@ -183,7 +183,10 @@ test("prompt waits for the run", async () => {
 test("events: paging with after, follow skips heartbeats", async () => {
   const api = new FakeAPI().on("GET", "/sandboxes/{id}/events", (req: Request) => {
     const u = new URL(req.url).searchParams;
-    if (u.get("follow") === "1") return ndjson({ type: "heartbeat" }, { id: "evt_3", seq: 3, type: "message" });
+    if (u.get("follow") === "1")
+      return u.get("after") === "evt_3"
+        ? ndjson({ id: "evt_4", seq: 4, type: "message" })
+        : ndjson({ type: "heartbeat" }, { id: "evt_3", seq: 3, type: "message" });
     if (u.get("after") === "evt_1") return { ok: true, events: [{ id: "evt_2", seq: 2, type: "turn.completed" }], pageInfo: { hasMore: false } };
     return { ok: true, events: [{ id: "evt_1", seq: 1, type: "message" }], pageInfo: { hasMore: true, nextCursor: null } };
   });
@@ -192,8 +195,20 @@ test("events: paging with after, follow skips heartbeats", async () => {
   for await (const e of sb.events({ prompt: "p1" })) seqs.push(e.seq);
   assert.deepEqual(seqs, [1, 2]);
   const ids: string[] = [];
-  for await (const e of sb.events({ follow: true })) ids.push(e.id);
-  assert.deepEqual(ids, ["evt_3"]);
+  for await (const e of sb.events({ follow: true })) {
+    ids.push(e.id);
+    if (ids.length === 2) break;
+  }
+  assert.deepEqual(ids, ["evt_3", "evt_4"]);
+});
+
+test("create retries 409 idempotency_in_progress", async () => {
+  const api = new FakeAPI().on("POST", "/sandboxes", [
+    () => Response.json({ ok: false, code: "idempotency_in_progress" }, { status: 409 }),
+    { ok: true, sandbox: sandboxJSON() },
+  ]);
+  assert.equal((await makeShip(api).create()).id, "sb_1");
+  assert.equal(api.calls("POST", "/sandboxes").length, 2);
 });
 
 test("list follows pagination with label filters", async () => {

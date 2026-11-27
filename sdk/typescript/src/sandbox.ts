@@ -469,6 +469,15 @@ export class Sandbox {
     return this.http.json({ method: "GET", path: this.p("/usage"), query: o });
   }
 
+  /** Make the sandbox visible to your org (visibility shared). */
+  async share(): Promise<this> {
+    return this.setData((await this.http.json<T.SandboxResponse>({ method: "POST", path: this.p("/share"), body: {} })).sandbox);
+  }
+
+  async unshare(): Promise<this> {
+    return this.setData((await this.http.json<T.SandboxResponse>({ method: "POST", path: this.p("/unshare"), body: {} })).sandbox);
+  }
+
   recover(): Promise<T.SimpleResponse> {
     return this.http.json({ method: "POST", path: this.p("/recover"), body: {} });
   }
@@ -620,11 +629,18 @@ export class Sandbox {
   async *events(o: EventsOptions = {}): AsyncGenerator<T.Event> {
     const q = { type: o.type, conversation: o.conversation, prompt: o.prompt, after: o.after };
     if (o.follow) {
-      for await (const line of this.http.ndjson({ method: "GET", path: this.p("/events"), query: { ...q, follow: 1 }, timeoutMs: 0, signal: o.signal })) {
-        if (line.type === "heartbeat") continue;
-        yield line as T.Event;
+      // The stream never ends on its own: an end is a dropped connection, so reconnect after the last event.
+      let after = o.after;
+      for (let drops = 1; ; drops++) {
+        for await (const line of this.http.ndjson({ method: "GET", path: this.p("/events"), query: { ...q, after, follow: 1 }, timeoutMs: 0, signal: o.signal })) {
+          if (line.type === "heartbeat") continue;
+          const ev = line as T.Event;
+          after = ev.id || (ev.seq ? String(ev.seq) : after);
+          drops = 0;
+          yield ev;
+        }
+        await sleep(Math.min(5000, 200 * drops), o.signal);
       }
-      return;
     }
     let after = o.after;
     for (;;) {

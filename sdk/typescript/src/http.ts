@@ -139,7 +139,14 @@ export class HttpClient {
       if (res.status >= 400) {
         const text = await res.text().catch(() => "");
         t.done();
-        throw errorFromResponse(res.status, parseJSON(text) ?? text, res.headers);
+        const body = parseJSON(text) as any;
+        // 409 idempotency_in_progress: the first attempt with this key is still running.
+        const code = body?.code ?? body?.error?.code;
+        if (res.status === 409 && code === "idempotency_in_progress" && o.headers?.["Idempotency-Key"] && attempt < this.cfg.maxRetries) {
+          await sleep(this.backoff(attempt));
+          continue;
+        }
+        throw errorFromResponse(res.status, body ?? text, res.headers);
       }
       return { res, done: t.done };
     }

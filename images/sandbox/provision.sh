@@ -221,7 +221,7 @@ EOF
 install_desktop() {
   log "desktop stack"
   apt_install xvfb x11vnc novnc websockify xdotool x11-utils x11-xserver-utils \
-    imagemagick scrot ffmpeg xfce4 xfce4-terminal dbus-x11 fonts-dejavu fonts-liberation \
+    imagemagick scrot ffmpeg xfce4 xfce4-terminal openbox dbus-x11 fonts-dejavu fonts-liberation \
     fonts-noto-color-emoji xauth
   # xfce pulls in power and screensaver daemons that are useless headless.
   apt-get purge -y xfce4-power-manager xfce4-screensaver light-locker >/dev/null 2>&1 || true

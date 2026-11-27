@@ -486,6 +486,17 @@ class Sandbox:
         return models.SandboxUsageResponse.from_dict(body)
 
     @op
+    def share(self) -> Any:
+        """Make the sandbox visible to your org (visibility shared). Returns self."""
+        body = yield Req("POST", self._p("share"), json={})
+        return self._set(models.Sandbox.from_dict(body.get("sandbox") or {}))
+
+    @op
+    def unshare(self) -> Any:
+        body = yield Req("POST", self._p("unshare"), json={})
+        return self._set(models.Sandbox.from_dict(body.get("sandbox") or {}))
+
+    @op
     def recover(self) -> Any:
         body = yield Req("POST", self._p("recover"), json={})
         return models.SimpleResponse.from_dict(body)
@@ -656,16 +667,25 @@ class Sandbox:
         ends on its own: break out of the loop when you are done. Heartbeats are skipped.
         """
         if follow:
-            req = Req("GET", self._p("events"), params=query(follow=1, type=type, conversation=conversation, prompt=prompt, after=after),
-                      accept=NDJSON, timeout=24 * 3600)
-            stream = yield OpenStream(req)
+            # The stream never ends on its own: an EOF is a dropped connection, so reconnect after the last event.
+            drops = 0
             while True:
-                line = yield ReadLine(stream)
-                if line is None:
-                    return
-                if line.get("type") == "heartbeat":
-                    continue
-                yield Emit(models.Event.from_dict(line))
+                req = Req("GET", self._p("events"), params=query(follow=1, type=type, conversation=conversation, prompt=prompt, after=after),
+                          accept=NDJSON, timeout=24 * 3600)
+                stream = yield OpenStream(req)
+                while True:
+                    line = yield ReadLine(stream)
+                    if line is None:
+                        break
+                    if line.get("type") == "heartbeat":
+                        continue
+                    ev = models.Event.from_dict(line)
+                    after = ev.id or (str(ev.seq) if ev.seq else after)
+                    drops = 0
+                    yield Emit(ev)
+                yield CloseStream(stream)
+                drops += 1
+                yield Sleep(min(5.0, 0.2 * drops))
         while True:
             body = yield Req("GET", self._p("events"), params=query(type=type, conversation=conversation, prompt=prompt, after=after, limit=limit))
             page = models.EventList.from_dict(body)

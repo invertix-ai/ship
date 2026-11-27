@@ -120,6 +120,14 @@ def backoff(attempt: int, retry_after: Optional[float]) -> float:
     return random.uniform(base / 2, base)
 
 
+def in_progress(resp: httpx.Response) -> bool:
+    try:
+        body = resp.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and (body.get("code") or (body.get("error") or {}).get("code")) == "idempotency_in_progress"
+
+
 def decode(resp: httpx.Response, raw: bool) -> Any:
     if resp.status_code >= 400:
         try:
@@ -202,6 +210,12 @@ class SyncDriver(_Transport):
                     attempt += 1
                     continue
                 raise errors.APIConnectionError(str(e) or type(e).__name__) from e
+            if resp.status_code == 409 and "Idempotency-Key" in r.headers and attempt < self.max_retries:
+                resp.read()
+                if in_progress(resp):  # the first attempt with this key is still running
+                    time.sleep(backoff(attempt, None))
+                    attempt += 1
+                    continue
             if resp.status_code in RETRY_STATUSES and can_retry and attempt < self.max_retries:
                 ra = resp.headers.get("retry-after")
                 if stream:
@@ -310,6 +324,12 @@ class AsyncDriver(_Transport):
                     attempt += 1
                     continue
                 raise errors.APIConnectionError(str(e) or type(e).__name__) from e
+            if resp.status_code == 409 and "Idempotency-Key" in r.headers and attempt < self.max_retries:
+                await resp.aread()
+                if in_progress(resp):
+                    await asyncio.sleep(backoff(attempt, None))
+                    attempt += 1
+                    continue
             if resp.status_code in RETRY_STATUSES and can_retry and attempt < self.max_retries:
                 ra = resp.headers.get("retry-after")
                 if stream:
