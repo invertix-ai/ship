@@ -9,6 +9,7 @@
 #   sandbox-id       -> /etc/ship/sandbox-id
 # Then it makes sure SSH host keys exist and grows the root filesystem to the disk size.
 set -u
+FAILED=0
 
 log() { echo "ship-config: $*"; }
 
@@ -24,7 +25,8 @@ while [ $i -lt 150 ]; do
   i=$((i + 1))
 done
 if [ -z "$DEV" ]; then
-  log "no config disk found, keeping previous configuration"
+  log "ERROR: no config disk (label SHIPCFG) found; keeping previous token and network"
+  FAILED=1
 else
   # /run is a fresh tmpfs on every boot. /tmp is not safe here: systemd-tmpfiles purges it
   # early in boot, which races with us on disks restored from a live snapshot.
@@ -63,7 +65,9 @@ else
     umount "$MNT"
     log "applied config disk"
   else
-    log "cannot mount $DEV"
+    log "ERROR: cannot mount config disk $DEV on $MNT; agent token and network are NOT updated"
+    echo "ship-config: ERROR: config disk not applied" >/dev/console 2>/dev/null || true
+    FAILED=1
   fi
   rmdir "$MNT" 2>/dev/null
 fi
@@ -83,4 +87,4 @@ if [ -n "$ROOT" ] && [ -e "$ROOT" ] && command -v growpart >/dev/null 2>&1; then
     fi
   fi
 fi
-exit 0
+exit "$FAILED"
