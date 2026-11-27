@@ -26,8 +26,19 @@ done
 if [ -z "$DEV" ]; then
   log "no config disk found, keeping previous configuration"
 else
-  MNT=$(mktemp -d)
-  if mount -o ro,nosuid,nodev,noexec "$DEV" "$MNT"; then
+  # /run is a fresh tmpfs on every boot. /tmp is not safe here: systemd-tmpfiles purges it
+  # early in boot, which races with us on disks restored from a live snapshot.
+  MNT=$(mktemp -d /run/ship-config.XXXXXX)
+  ok=0
+  for _ in 1 2 3; do
+    [ -d "$MNT" ] || mkdir -p "$MNT"
+    if mount -o ro,nosuid,nodev,noexec "$DEV" "$MNT"; then
+      ok=1
+      break
+    fi
+    sleep 0.5
+  done
+  if [ "$ok" = 1 ]; then
     install -d -m 0755 /etc/ship /etc/systemd/network
     [ -f "$MNT/agent-token" ] && install -m 0600 -o root -g root "$MNT/agent-token" /etc/ship/agent-token
     [ -f "$MNT/sandbox-id" ] && install -m 0644 "$MNT/sandbox-id" /etc/ship/sandbox-id

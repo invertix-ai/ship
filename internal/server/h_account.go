@@ -269,6 +269,16 @@ func (s *Server) handleDeletionOp(w http.ResponseWriter, r *http.Request, p *cor
 	return nil
 }
 
+// GET /deletion-operations: operations of the org that are still pending.
+func (s *Server) handlePendingDeletions(w http.ResponseWriter, r *http.Request, p *core.Principal) error {
+	ops, err := s.c.PendingDeletions(r.Context(), p)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, 200, api.DeletionResponse{Envelope: env("deletion.list"), Operations: ops})
+	return nil
+}
+
 func (s *Server) handleLimits(w http.ResponseWriter, r *http.Request, p *core.Principal) error {
 	l, err := s.c.Limits(r.Context(), p)
 	if err != nil {

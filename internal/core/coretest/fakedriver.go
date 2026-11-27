@@ -24,6 +24,7 @@ import (
 type machine struct {
 	m     runtime.Machine
 	agent *FakeAgent
+	token string // the token the driver was given (Restart boots with it)
 }
 
 type snapshot struct {
@@ -46,7 +47,10 @@ type FakeDriver struct {
 	// FailStart makes Start fail with this error.
 	FailStart error
 	Policies  map[string]api.NetworkPolicy
-	Calls     []string
+	// StaleTokenOnce makes the next Start boot an agent with a wrong token (a guest that
+	// missed its per-boot config); Restart fixes it.
+	StaleTokenOnce bool
+	Calls          []string
 }
 
 func NewFakeDriver() *FakeDriver {
@@ -115,11 +119,15 @@ func (d *FakeDriver) Start(ctx context.Context, spec runtime.MachineSpec) (*runt
 			d.disks[spec.SandboxID] = map[string][]byte{"/etc/os-release": []byte("NAME=\"Ubuntu\"\nVERSION_ID=\"24.04\"\n")}
 		}
 	}
-	ag, err := StartFakeAgent(spec.AgentToken, d.disks[spec.SandboxID], &d.mu)
+	tok := spec.AgentToken
+	if d.StaleTokenOnce {
+		d.StaleTokenOnce, tok = false, "stale-token"
+	}
+	ag, err := StartFakeAgent(tok, d.disks[spec.SandboxID], &d.mu)
 	if err != nil {
 		return nil, err
 	}
-	m := &machine{m: runtime.Machine{SandboxID: spec.SandboxID, State: "running", IPv4: "10.0.0.2", StartedAt: time.Now(), Size: spec.Size, DiskReused: reused}, agent: ag}
+	m := &machine{token: spec.AgentToken, m: runtime.Machine{SandboxID: spec.SandboxID, State: "running", IPv4: "10.0.0.2", StartedAt: time.Now(), Size: spec.Size, DiskReused: reused}, agent: ag}
 	d.machines[spec.SandboxID] = m
 	cp := m.m
 	return &cp, nil
@@ -228,7 +236,7 @@ func (d *FakeDriver) Restart(ctx context.Context, id string) error {
 		return err
 	}
 	m.agent.Close()
-	ag, err := StartFakeAgent(m.agent.token, d.disks[id], &d.mu)
+	ag, err := StartFakeAgent(m.token, d.disks[id], &d.mu)
 	if err != nil {
 		return err
 	}

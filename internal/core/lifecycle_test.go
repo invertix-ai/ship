@@ -342,3 +342,21 @@ func TestStoppedHistoryFromSnapshot(t *testing.T) {
 		t.Fatalf("snapshot history not imported as lost: %+v", h.Commands)
 	}
 }
+
+func TestRestartWhenTokenRejected(t *testing.T) {
+	e := coretest.New(t)
+	old := core.TokenRejectRestart
+	core.TokenRejectRestart = 300 * time.Millisecond
+	defer func() { core.TokenRejectRestart = old }()
+	e.Driver.StaleTokenOnce = true
+	id := create(t, e, api.CreateSandboxRequest{})
+	restarted := false
+	for _, c := range e.Driver.CallLog() {
+		if c == "Restart "+id {
+			restarted = true
+		}
+	}
+	if !restarted {
+		t.Fatalf("no restart: %v", e.Driver.CallLog())
+	}
+}

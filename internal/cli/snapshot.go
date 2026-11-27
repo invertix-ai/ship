@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -68,7 +69,11 @@ snapshots that Ship takes of every sandbox.`,
 		})
 		return nil
 	}
-	rm := simple("rm <name>", "Delete a saved snapshot and release its storage", "ship snapshot rm web-stack", 1, func(cmd *cobra.Command, args []string) error {
+	var rmYes bool
+	rm := simple("rm <name>", "Delete a saved snapshot and release its storage", "ship snapshot rm web-stack --yes", 1, func(cmd *cobra.Command, args []string) error {
+		if err := a.confirm(rmYes, "Delete saved snapshot "+args[0]+"?"); err != nil {
+			return err
+		}
 		c, err := a.client()
 		if err != nil {
 			return err
@@ -80,6 +85,7 @@ snapshots that Ship takes of every sandbox.`,
 		a.out(r, func() { a.printf("deleted %s\n", args[0]) })
 		return nil
 	})
+	rm.Flags().BoolVarP(&rmYes, "yes", "y", false, "do not ask")
 	share := simple("share <name>", "Create a share code (shown once) another account can start from", "ship snapshot share web-stack", 1, func(cmd *cobra.Command, args []string) error {
 		c, err := a.client()
 		if err != nil {
@@ -220,8 +226,8 @@ snapshots that Ship takes of every sandbox.`,
 		Example: example("ship snapshot delete snap_123 snap_456 --yes", "ship snapshot delete --all sb_f7k2q9hd --yes"),
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !yes {
-				return usagef("snapshot delete needs --yes")
+			if err := a.confirm(yes, "Delete snapshots "+strings.Join(args, ", ")+"?"); err != nil {
+				return err
 			}
 			c, err := a.client()
 			if err != nil {

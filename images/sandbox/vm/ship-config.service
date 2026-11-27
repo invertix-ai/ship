@@ -1,7 +1,7 @@
 [Unit]
 Description=Ship per-boot configuration from the config disk
 DefaultDependencies=no
-After=local-fs.target systemd-udevd.service systemd-udev-trigger.service
+After=local-fs.target systemd-udevd.service systemd-udev-trigger.service systemd-tmpfiles-setup.service
 Wants=network-pre.target
 Before=network-pre.target systemd-networkd.service systemd-resolved.service ship-agent.service ssh.service ssh.socket sysinit.target
 

@@ -47,6 +47,7 @@ func (s *Server) routes() {
 	h("PATCH "+b+"/account/data-retention", s.handleSetRetention)
 	h("POST "+b+"/account/close", s.handleCloseAccount)
 	h("POST "+b+"/account/reopen", s.handleReopenAccount)
+	h("GET "+b+"/deletion-operations", s.handlePendingDeletions)
 	h("GET "+b+"/deletion-operations/{id}", s.handleDeletionOp)
 	h("GET "+b+"/limits", s.handleLimits)
 	h("GET "+b+"/usage", s.handleUsage)

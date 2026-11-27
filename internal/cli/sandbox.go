@@ -610,16 +610,8 @@ func (a *App) cmdDelete() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !yes {
-				if !a.StdinTTY || a.json {
-					return usagef("delete needs --yes when not interactive")
-				}
-				fmt.Fprintf(a.Stderr, "Delete %s and its disk? Type yes: ", strings.Join(args, ", "))
-				var answer string
-				fmt.Fscanln(a.Stdin, &answer)
-				if answer != "yes" && answer != "y" {
-					return fmt.Errorf("aborted")
-				}
+			if err := a.confirm(yes, "Delete "+strings.Join(args, ", ")+" and its disk?"); err != nil {
+				return err
 			}
 			failed := false
 			for _, arg := range args {
@@ -700,4 +692,21 @@ func (a *App) cmdShare(share bool) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// confirm asks on a terminal unless yes; without a terminal (or in JSON mode) it needs --yes.
+func (a *App) confirm(yes bool, question string) error {
+	if yes {
+		return nil
+	}
+	if !a.StdinTTY || a.json {
+		return usagef("this deletes data: pass --yes when not interactive")
+	}
+	fmt.Fprintf(a.Stderr, "%s Type yes: ", question)
+	var answer string
+	fmt.Fscanln(a.Stdin, &answer)
+	if answer != "yes" && answer != "y" {
+		return fmt.Errorf("aborted")
+	}
+	return nil
 }

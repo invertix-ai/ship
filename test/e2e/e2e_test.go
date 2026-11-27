@@ -181,10 +181,7 @@ func startShipd(t *testing.T) *shipd {
 	s := &shipd{t: t, base: fmt.Sprintf("http://127.0.0.1:%d", port), cmd: cmd, dir: dir, log: log}
 	t.Cleanup(func() {
 		if os.Getenv("SHIP_E2E_KEEP") != "1" {
-			for _, id := range s.sbIDs {
-				s.do("DELETE", "/sandboxes/"+id, nil, map[string]string{"X-Ship-Confirm-Delete": id})
-			}
-			time.Sleep(3 * time.Second)
+			s.cleanup()
 		}
 		cmd.Process.Signal(os.Interrupt)
 		done := make(chan struct{})
@@ -505,4 +502,34 @@ func TestSandboxEndToEnd(t *testing.T) {
 	s.sbIDs = nil
 	s.json("DELETE", "/saved-snapshots/e2e-golden", nil, 200, nil)
 	done()
+}
+
+// cleanup deletes every sandbox and saved snapshot of the test account (including ones the
+// SDK and CLI scripts created) and waits until all deletion operations completed, so no VM,
+// disk or snapshot outlives the test.
+func (s *shipd) cleanup() {
+	var list api.SandboxListResponse
+	if st, b := s.do("GET", "/sandboxes?limit=200", nil, nil); st == 200 {
+		json.Unmarshal(b, &list)
+	}
+	for _, sb := range list.Sandboxes {
+		s.do("DELETE", "/sandboxes/"+sb.ID, nil, map[string]string{"X-Ship-Confirm-Delete": sb.ID})
+	}
+	var saved api.SavedSnapshotList
+	if st, b := s.do("GET", "/saved-snapshots", nil, nil); st == 200 {
+		json.Unmarshal(b, &saved)
+	}
+	for _, sv := range saved.Snapshots {
+		s.do("DELETE", "/saved-snapshots/"+url.PathEscape(sv.Name), nil, nil)
+	}
+	deadline := time.Now().Add(3 * time.Minute)
+	for time.Now().Before(deadline) {
+		var dr api.DeletionResponse
+		st, b := s.do("GET", "/deletion-operations", nil, nil)
+		if st != 200 || json.Unmarshal(b, &dr) != nil || len(dr.Operations) == 0 {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+	s.t.Logf("cleanup: deletions still pending after 3 minutes")
 }

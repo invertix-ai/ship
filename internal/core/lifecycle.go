@@ -254,8 +254,11 @@ func (c *Core) waitReadyAndConfigure(ctx context.Context, sb *store.Sandbox) err
 	}
 	rctx, cancel := context.WithTimeout(ctx, c.cfg.Defaults.ReadyTimeout)
 	defer cancel()
-	if _, err := cl.WaitReady(rctx, 300*time.Millisecond); err != nil {
+	if err := c.waitAgent(rctx, sb, cl); err != nil {
 		return fmt.Errorf("guest agent did not become ready in %s: %w", c.cfg.Defaults.ReadyTimeout, err)
+	}
+	if cl, err = c.rawClient(sb); err != nil { // waitAgent may have restarted the machine
+		return err
 	}
 	cfg, blocking, err := c.guestConfig(ctx, sb)
 	if err != nil {
@@ -870,4 +873,67 @@ func (c *Core) GetDeletion(ctx context.Context, p *Principal, id string) (*store
 		return nil, NotFound("deletion operation")
 	}
 	return d, nil
+}
+
+// PendingDeletions lists deletion operations of p's org that have not completed.
+func (c *Core) PendingDeletions(ctx context.Context, p *Principal) ([]api.DeletionOperation, error) {
+	dels, err := c.st.PendingDeletions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []api.DeletionOperation{}
+	for _, d := range dels {
+		if d.OrgID == p.OrgID() {
+			out = append(out, d.DeletionOperation)
+		}
+	}
+	return out, nil
+}
+
+// TokenRejectRestart is how long the guest agent may reject the agent token before the
+// machine is restarted once. A guest that missed its per-boot config (token) on one boot
+// usually picks it up on the next; the driver keeps the token across Restart.
+var TokenRejectRestart = 45 * time.Second
+
+// waitAgent polls /v1/health until the agent answers.
+func (c *Core) waitAgent(ctx context.Context, sb *store.Sandbox, cl *agentclient.Client) error {
+	var rejectedSince time.Time
+	restarted := false
+	var last error
+	for {
+		hctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		_, err := cl.Health(hctx)
+		cancel()
+		if err == nil {
+			return nil
+		}
+		last = err
+		var ae *agentclient.Error
+		if errors.As(err, &ae) && ae.Status == 401 {
+			if rejectedSince.IsZero() {
+				rejectedSince = time.Now()
+			}
+			if !restarted && time.Since(rejectedSince) > TokenRejectRestart {
+				c.log.Warn("guest agent rejects the agent token; restarting the machine once", "sandbox", sb.ID)
+				if d, derr := c.driverFor(sb); derr == nil {
+					if rerr := d.Restart(ctx, sb.ID); rerr != nil {
+						c.log.Warn("restart after token rejection", "sandbox", sb.ID, "err", rerr)
+					}
+				}
+				c.dropClient(sb.ID)
+				if ncl, cerr := c.rawClient(sb); cerr == nil {
+					cl = ncl
+				}
+				restarted = true
+				rejectedSince = time.Time{}
+			}
+		} else {
+			rejectedSince = time.Time{}
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%w (last error: %v)", ctx.Err(), last)
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
 }
