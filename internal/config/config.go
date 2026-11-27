@@ -1,0 +1,368 @@
+// Package config loads the shipd configuration: a YAML file (default /etc/ship/shipd.yaml)
+// with SHIP_* environment overrides applied on top, then defaults for anything unset.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+const DefaultPath = "/etc/ship/shipd.yaml"
+
+// Size is one machine type with its price.
+type Size struct {
+	VCPU         int     `yaml:"vcpu"`
+	MemoryGB     int     `yaml:"memoryGB"`
+	DiskGB       int     `yaml:"diskGB"`
+	PricePerHour float64 `yaml:"pricePerHour"`
+}
+
+// Plan holds account limits. Zero means unlimited for the start windows and concurrency.
+type Plan struct {
+	Concurrency     int   `yaml:"concurrency"`
+	StartsPerMinute int   `yaml:"startsPerMinute"`
+	StartsPerHour   int   `yaml:"startsPerHour"`
+	StartsPerDay    int   `yaml:"startsPerDay"`
+	IncludedSeconds int64 `yaml:"includedSeconds"`
+	SavedSnapshots  int   `yaml:"savedSnapshots"`
+}
+
+type Defaults struct {
+	TTLSeconds       int           `yaml:"ttlSeconds"`
+	KeepWarm         time.Duration `yaml:"keepWarm"`
+	SnapshotInterval time.Duration `yaml:"snapshotInterval"`
+	Retention        time.Duration `yaml:"retention"`
+	Type             string        `yaml:"type"`
+	Image            string        `yaml:"image"`
+	Plan             string        `yaml:"plan"`
+	// ReadyTimeout bounds how long a start waits for the guest agent.
+	ReadyTimeout time.Duration `yaml:"readyTimeout"`
+}
+
+type Admin struct {
+	// Login of the bootstrap admin created on first start (default "admin").
+	Login string `yaml:"login"`
+	// Password, optional. When empty the admin can only use the bootstrap API key.
+	Password string `yaml:"password"`
+}
+
+type Config struct {
+	Listen string `yaml:"listen"` // e.g. ":8080"
+	// PublicURL is the base URL clients use for the API and dashboard (no trailing slash).
+	PublicURL string `yaml:"publicURL"`
+	// SandboxAPIURL is the API base reachable from inside sandboxes (SHIP_API_URL).
+	// Defaults to PublicURL.
+	SandboxAPIURL string `yaml:"sandboxAPIURL"`
+	// HostDomain is the parent domain of public port URLs: <sub>-<port>.<HostDomain>.
+	// May include a port for local development (e.g. "localhost:8080").
+	HostDomain string `yaml:"hostDomain"`
+	// PublicScheme of port URLs ("https" by default, "http" when PublicURL is http).
+	PublicScheme string `yaml:"publicScheme"`
+	DataDir      string `yaml:"dataDir"`
+	Driver       string `yaml:"driver"` // docker | cloudhypervisor
+	// DriverOptions are passed through to the driver constructor unchanged.
+	DriverOptions map[string]any  `yaml:"driverOptions"`
+	MasterKeyFile string          `yaml:"masterKeyFile"`
+	Sizes         map[string]Size `yaml:"sizes"`
+	Plans         map[string]Plan `yaml:"plans"`
+	Defaults      Defaults        `yaml:"defaults"`
+	OpenSignup    bool            `yaml:"openSignup"`
+	Admin         Admin           `yaml:"admin"`
+	// DocsDir is served at /llms.txt and /docs/* when it exists.
+	DocsDir string `yaml:"docsDir"`
+	// RawPortRange is the host port range shipd uses for raw tcp ports ("20000-20999").
+	RawPortRange string `yaml:"rawPortRange"`
+	// TrustProxy makes shipd honor X-Forwarded-For / X-Forwarded-Proto (behind Caddy).
+	TrustProxy bool `yaml:"trustProxy"`
+}
+
+// DefaultSizes are the machine types offered when the config has none.
+func DefaultSizes() map[string]Size {
+	return map[string]Size{
+		"small":   {VCPU: 2, MemoryGB: 4, DiskGB: 51, PricePerHour: 0.018},
+		"default": {VCPU: 4, MemoryGB: 8, DiskGB: 51, PricePerHour: 0.036},
+		"large":   {VCPU: 8, MemoryGB: 16, DiskGB: 111, PricePerHour: 0.072},
+		"xlarge":  {VCPU: 16, MemoryGB: 32, DiskGB: 251, PricePerHour: 0.20},
+	}
+}
+
+func DefaultPlans() map[string]Plan {
+	return map[string]Plan{
+		"free":      {Concurrency: 5, StartsPerMinute: 30, StartsPerHour: 300, StartsPerDay: 2000, IncludedSeconds: 0, SavedSnapshots: 10},
+		"unlimited": {},
+	}
+}
+
+// Load reads path (missing file is fine when path is the default), applies env overrides
+// and defaults, and validates.
+func Load(path string) (*Config, error) {
+	c := &Config{}
+	explicit := path != ""
+	if path == "" {
+		path = DefaultPath
+	}
+	b, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		if err := yaml.Unmarshal(b, c); err != nil {
+			return nil, fmt.Errorf("config %s: %w", path, err)
+		}
+	case errors.Is(err, os.ErrNotExist) && !explicit:
+	default:
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	if err := c.applyEnv(os.Getenv); err != nil {
+		return nil, err
+	}
+	c.ApplyDefaults()
+	return c, c.Validate()
+}
+
+func (c *Config) applyEnv(get func(string) string) error {
+	str := map[string]*string{
+		"SHIP_LISTEN":          &c.Listen,
+		"SHIP_PUBLIC_URL":      &c.PublicURL,
+		"SHIP_SANDBOX_API_URL": &c.SandboxAPIURL,
+		"SHIP_HOST_DOMAIN":     &c.HostDomain,
+		"SHIP_PUBLIC_SCHEME":   &c.PublicScheme,
+		"SHIP_DATA_DIR":        &c.DataDir,
+		"SHIP_DRIVER":          &c.Driver,
+		"SHIP_MASTER_KEY_FILE": &c.MasterKeyFile,
+		"SHIP_DOCS_DIR":        &c.DocsDir,
+		"SHIP_ADMIN_LOGIN":     &c.Admin.Login,
+		"SHIP_ADMIN_PASSWORD":  &c.Admin.Password,
+		"SHIP_DEFAULT_IMAGE":   &c.Defaults.Image,
+		"SHIP_DEFAULT_PLAN":    &c.Defaults.Plan,
+		"SHIP_RAW_PORT_RANGE":  &c.RawPortRange,
+	}
+	for k, p := range str {
+		if v := get(k); v != "" {
+			*p = v
+		}
+	}
+	if v := get("SHIP_OPEN_SIGNUP"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("SHIP_OPEN_SIGNUP: %w", err)
+		}
+		c.OpenSignup = b
+	}
+	if v := get("SHIP_TRUST_PROXY"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("SHIP_TRUST_PROXY: %w", err)
+		}
+		c.TrustProxy = b
+	}
+	durs := map[string]*time.Duration{
+		"SHIP_KEEP_WARM":         &c.Defaults.KeepWarm,
+		"SHIP_SNAPSHOT_INTERVAL": &c.Defaults.SnapshotInterval,
+		"SHIP_RETENTION":         &c.Defaults.Retention,
+		"SHIP_READY_TIMEOUT":     &c.Defaults.ReadyTimeout,
+	}
+	for k, p := range durs {
+		if v := get(k); v != "" {
+			d, err := ParseDuration(v)
+			if err != nil {
+				return fmt.Errorf("%s: %w", k, err)
+			}
+			*p = d
+		}
+	}
+	if v := get("SHIP_DEFAULT_TTL"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return fmt.Errorf("SHIP_DEFAULT_TTL: %w", err)
+		}
+		c.Defaults.TTLSeconds = n
+	}
+	// SHIP_DRIVER_OPT_<NAME>=value adds a driver option (name lowercased).
+	for _, kv := range os.Environ() {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok || !strings.HasPrefix(k, "SHIP_DRIVER_OPT_") || get(k) == "" {
+			continue
+		}
+		if c.DriverOptions == nil {
+			c.DriverOptions = map[string]any{}
+		}
+		c.DriverOptions[strings.ToLower(strings.TrimPrefix(k, "SHIP_DRIVER_OPT_"))] = v
+	}
+	return nil
+}
+
+// ApplyDefaults fills every unset field.
+func (c *Config) ApplyDefaults() {
+	if c.Listen == "" {
+		c.Listen = ":8080"
+	}
+	if c.PublicURL == "" {
+		host := c.Listen
+		if strings.HasPrefix(host, ":") {
+			host = "localhost" + host
+		}
+		c.PublicURL = "http://" + host
+	}
+	c.PublicURL = strings.TrimRight(c.PublicURL, "/")
+	if c.SandboxAPIURL == "" {
+		c.SandboxAPIURL = c.PublicURL
+	}
+	if c.HostDomain == "" {
+		if u, err := url.Parse(c.PublicURL); err == nil {
+			c.HostDomain = u.Host
+		}
+	}
+	if c.PublicScheme == "" {
+		if strings.HasPrefix(c.PublicURL, "http://") {
+			c.PublicScheme = "http"
+		} else {
+			c.PublicScheme = "https"
+		}
+	}
+	if c.DataDir == "" {
+		c.DataDir = "/var/lib/ship"
+	}
+	if c.Driver == "" {
+		c.Driver = "docker"
+	}
+	if c.MasterKeyFile == "" {
+		c.MasterKeyFile = filepath.Join(c.DataDir, "master.key")
+	}
+	if len(c.Sizes) == 0 {
+		c.Sizes = DefaultSizes()
+	}
+	if len(c.Plans) == 0 {
+		c.Plans = DefaultPlans()
+	}
+	d := &c.Defaults
+	if d.TTLSeconds == 0 {
+		d.TTLSeconds = 3600
+	}
+	if d.KeepWarm == 0 {
+		d.KeepWarm = 10 * time.Minute
+	}
+	if d.SnapshotInterval == 0 {
+		d.SnapshotInterval = 60 * time.Second
+	}
+	if d.Retention == 0 {
+		d.Retention = 14 * 24 * time.Hour
+	}
+	if d.Type == "" {
+		d.Type = "default"
+	}
+	if d.Image == "" {
+		d.Image = "ubuntu-24.04"
+	}
+	if d.Plan == "" {
+		d.Plan = "free"
+	}
+	if d.ReadyTimeout == 0 {
+		d.ReadyTimeout = 3 * time.Minute
+	}
+	if c.Admin.Login == "" {
+		c.Admin.Login = "admin"
+	}
+	if c.RawPortRange == "" {
+		c.RawPortRange = "20000-20999"
+	}
+}
+
+func (c *Config) Validate() error {
+	if c.Driver != "docker" && c.Driver != "cloudhypervisor" && c.Driver != "fake" {
+		return fmt.Errorf("config: unknown driver %q (docker | cloudhypervisor)", c.Driver)
+	}
+	if _, ok := c.Sizes[c.Defaults.Type]; !ok {
+		return fmt.Errorf("config: default type %q is not in sizes", c.Defaults.Type)
+	}
+	if _, ok := c.Plans[c.Defaults.Plan]; !ok {
+		return fmt.Errorf("config: default plan %q is not in plans", c.Defaults.Plan)
+	}
+	if _, _, err := c.RawPorts(); err != nil {
+		return err
+	}
+	return nil
+}
+
+// RawPorts parses RawPortRange.
+func (c *Config) RawPorts() (lo, hi int, err error) {
+	a, b, ok := strings.Cut(c.RawPortRange, "-")
+	if !ok {
+		return 0, 0, fmt.Errorf("config: rawPortRange %q: want lo-hi", c.RawPortRange)
+	}
+	lo, err1 := strconv.Atoi(strings.TrimSpace(a))
+	hi, err2 := strconv.Atoi(strings.TrimSpace(b))
+	if err1 != nil || err2 != nil || lo <= 0 || hi < lo || hi > 65535 {
+		return 0, 0, fmt.Errorf("config: rawPortRange %q invalid", c.RawPortRange)
+	}
+	return lo, hi, nil
+}
+
+// SizeNames returns the size names ordered by vCPU.
+func (c *Config) SizeNames() []string {
+	names := make([]string, 0, len(c.Sizes))
+	for n := range c.Sizes {
+		names = append(names, n)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		a, b := c.Sizes[names[i]], c.Sizes[names[j]]
+		if a.VCPU != b.VCPU {
+			return a.VCPU < b.VCPU
+		}
+		return names[i] < names[j]
+	})
+	return names
+}
+
+// ParseDuration accepts Go durations plus a "d" suffix for days ("14d").
+func ParseDuration(s string) (time.Duration, error) {
+	s = strings.TrimSpace(s)
+	if n, ok := strings.CutSuffix(s, "d"); ok {
+		f, err := strconv.ParseFloat(n, 64)
+		if err != nil {
+			return 0, fmt.Errorf("invalid duration %q", s)
+		}
+		return time.Duration(f * float64(24*time.Hour)), nil
+	}
+	return time.ParseDuration(s)
+}
+
+// UnmarshalYAML lets durations be written as "10m" or "14d" in YAML.
+func (d *Defaults) UnmarshalYAML(n *yaml.Node) error {
+	type raw struct {
+		TTLSeconds       int    `yaml:"ttlSeconds"`
+		KeepWarm         string `yaml:"keepWarm"`
+		SnapshotInterval string `yaml:"snapshotInterval"`
+		Retention        string `yaml:"retention"`
+		Type             string `yaml:"type"`
+		Image            string `yaml:"image"`
+		Plan             string `yaml:"plan"`
+		ReadyTimeout     string `yaml:"readyTimeout"`
+	}
+	var r raw
+	if err := n.Decode(&r); err != nil {
+		return err
+	}
+	d.TTLSeconds, d.Type, d.Image, d.Plan = r.TTLSeconds, r.Type, r.Image, r.Plan
+	for _, f := range []struct {
+		s string
+		p *time.Duration
+	}{{r.KeepWarm, &d.KeepWarm}, {r.SnapshotInterval, &d.SnapshotInterval}, {r.Retention, &d.Retention}, {r.ReadyTimeout, &d.ReadyTimeout}} {
+		if f.s == "" {
+			continue
+		}
+		v, err := ParseDuration(f.s)
+		if err != nil {
+			return err
+		}
+		*f.p = v
+	}
+	return nil
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=Ship noVNC (websockify :6080 -> localhost:5901)
+Requires=ship-vnc.service
+After=ship-vnc.service
+
+[Service]
+# Written by ship-agent: SHIP_DESKTOP_WIDTH/HEIGHT/MODE, SHIP_CHROME_PROFILE, SHIP_VIEW_ONLY.
+EnvironmentFile=-/etc/ship/desktop.env
+Type=simple
+User=user
+ExecStart=/usr/bin/websockify --web /usr/share/novnc 6080 localhost:5901
+Restart=on-failure
+RestartSec=2

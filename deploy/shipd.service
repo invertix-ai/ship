@@ -1,0 +1,20 @@
+[Unit]
+Description=Ship control plane and node runtime
+Documentation=https://github.com/VishiATChoudhary/ship
+After=network-online.target zfs.target nftables.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/shipd --config /etc/ship/shipd.yaml
+Restart=always
+RestartSec=2
+# Cloud Hypervisor processes are children of shipd. KillMode=process keeps the VMs running
+# when shipd restarts or upgrades; the driver rediscovers them from /var/lib/ship/vms.
+KillMode=process
+LimitNOFILE=1048576
+LimitMEMLOCK=infinity
+TasksMax=infinity
+
+[Install]
+WantedBy=multi-user.target

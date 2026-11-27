@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ship</title>
+<link rel="stylesheet" href="/vendor/xterm.css" onerror="this.remove()">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="topbar" hidden>
+  <a class="brand" href="/" data-link>ship</a>
+  <nav>
+    <a href="/sandboxes" data-link data-nav="sandboxes">Sandboxes</a>
+    <a href="/environments" data-link data-nav="environments">Environments</a>
+    <a href="/api-keys" data-link data-nav="api-keys">API keys</a>
+    <a href="/webhooks" data-link data-nav="webhooks">Webhooks</a>
+  </nav>
+  <span class="spacer"></span>
+  <span id="whoami" class="mono muted"></span>
+  <button id="signout" class="ghost" type="button">Sign out</button>
+</header>
+<div id="toast" role="status" aria-live="polite"></div>
+<main id="app"></main>
+<script src="/vendor/xterm.js"></script>
+<script src="/vendor/addon-fit.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

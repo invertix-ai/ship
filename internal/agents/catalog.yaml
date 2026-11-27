@@ -1,0 +1,52 @@
+# Provider-models catalog served by GET /provider-models.
+# Edit this file to change defaults; it is embedded into shipd at build time.
+# reasoningEfforts use the API names none|low|medium|high|xhigh|max; each harness maps them
+# to its own flag values (see harness_*.go).
+providers:
+  - id: claude
+    label: Claude Code
+    models:
+      - {id: claude-opus-5-5, label: Claude Opus 5.5, efforts: [low, medium, high, xhigh, max], fast: true}
+      - {id: claude-sonnet-5-5, label: Claude Sonnet 5.5, default: true, efforts: [low, medium, high, xhigh, max]}
+      - {id: claude-fable-5-2, label: Claude Fable 5.2, efforts: [low, medium, high, xhigh, max]}
+      - {id: claude-haiku-5-5, label: Claude Haiku 5.5, efforts: [none, low, medium, high]}
+      - {id: deepseek-v4, label: DeepSeek V4 (DeepSeek key), efforts: [none, high]}
+  - id: codex
+    label: OpenAI Codex
+    models:
+      - {id: gpt-6.2-sol, label: GPT-6.2 Sol, default: true, efforts: [none, low, medium, high, xhigh], fast: true, ultrafast: true}
+      - {id: gpt-6.2-astra, label: GPT-6.2 Astra, efforts: [none, low, medium, high, xhigh], ultrafast: true}
+      - {id: gpt-6.1-sol, label: GPT-6.1 Sol, efforts: [none, low, medium, high, xhigh], fast: true, ultrafast: true}
+      - {id: gpt-6-sol, label: GPT-6 Sol, efforts: [low, medium, high, xhigh], fast: true}
+      - {id: gpt-6-astra, label: GPT-6 Astra, efforts: [low, medium, high], ultrafast: true}
+      - {id: gpt-5.6-terra, label: GPT-5.6 Terra, efforts: [low, medium, high]}
+  - id: pi
+    label: pi
+    models: &multi
+      - {id: anthropic/claude-sonnet-5-5, label: Claude Sonnet 5.5, default: true, efforts: [none, low, medium, high, xhigh]}
+      - {id: anthropic/claude-opus-5-5, label: Claude Opus 5.5, efforts: [none, low, medium, high, xhigh]}
+      - {id: openai/gpt-6.2-sol, label: GPT-6.2 Sol, efforts: [none, low, medium, high, xhigh]}
+      - {id: openai/gpt-6.1-sol, label: GPT-6.1 Sol, efforts: [none, low, medium, high, xhigh]}
+      - {id: mistral/mistral-large-4, label: Mistral Large 4, efforts: [none]}
+      - {id: xai/grok-5, label: Grok 5, efforts: [none, low, high]}
+      - {id: openrouter/deepseek/deepseek-v4, label: DeepSeek V4 (OpenRouter), efforts: [none, high]}
+      - {id: opencode/kimi-k3, label: Kimi K3 (OpenCode), efforts: [none, high]}
+  - id: opencode
+    label: OpenCode
+    models: *multi
+  - id: prime
+    label: Prime Agent
+    models: *multi
+  - id: kimi
+    label: Kimi Code
+    models:
+      - {id: kimi-k3, label: Kimi K3, default: true, efforts: [none, high]}
+      - {id: kimi-for-coding, label: Kimi for Coding, efforts: [none, high]}
+      - {id: kimi-k2.7-code, label: Kimi K2.7 Code, efforts: [none, high]}
+      - {id: kimi-k2.6, label: Kimi K2.6, efforts: [none, high]}
+  - id: mistral
+    label: Mistral Vibe
+    models:
+      - {id: mistral-large-4, label: Mistral Large 4, default: true, efforts: [none]}
+      - {id: mistral-medium-3.5, label: Mistral Medium 3.5, efforts: [none]}
+      - {id: mistral-small-4, label: Mistral Small 4, efforts: [none]}

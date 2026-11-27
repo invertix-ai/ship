@@ -1,0 +1,16 @@
+[Unit]
+Description=Ship VNC server for display :1
+Requires=ship-desktop.service
+After=ship-desktop.service
+
+[Service]
+# Written by ship-agent: SHIP_DESKTOP_WIDTH/HEIGHT/MODE, SHIP_CHROME_PROFILE, SHIP_VIEW_ONLY.
+EnvironmentFile=-/etc/ship/desktop.env
+Type=simple
+User=user
+Environment=HOME=/home/user
+# Wait for the X socket so x11vnc does not exit early.
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do [ -S /tmp/.X11-unix/X1 ] && exit 0; sleep 0.2; done; exit 1'
+ExecStart=/bin/sh -c 'exec /usr/bin/x11vnc -display :1 -rfbport 5901 -localhost -forever -shared -nopw -quiet $( [ "$SHIP_VIEW_ONLY" = 1 ] || [ "$SHIP_VIEW_ONLY" = true ] && echo -viewonly )'
+Restart=on-failure
+RestartSec=2

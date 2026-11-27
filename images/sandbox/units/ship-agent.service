@@ -1,0 +1,15 @@
+[Unit]
+Description=Ship guest agent
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/ship-agent serve
+Restart=always
+RestartSec=1
+User=root
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

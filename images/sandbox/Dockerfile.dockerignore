@@ -1,0 +1,6 @@
+# Build context is the repo root; only send what the Dockerfile needs.
+*
+!bin/ship-agent-linux-*
+!images/sandbox/provision.sh
+!images/sandbox/desktop-session.sh
+!images/sandbox/units

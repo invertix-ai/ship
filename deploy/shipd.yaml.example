@@ -1,0 +1,36 @@
+# /etc/ship/shipd.yaml for a cloudhypervisor host (placeholders filled by deploy/install.sh).
+# shipd listens on all addresses so sandboxes reach it at their gateway (host .1 of their
+# /30); the host firewall (deploy/nftables.conf) keeps :8080 closed to the outside.
+listen: "0.0.0.0:8080"
+publicURL: "https://api.@DOMAIN@"
+hostDomain: "@HOST_DOMAIN@"
+trustProxy: true
+dataDir: /var/lib/ship
+masterKeyFile: /etc/ship/master.key
+
+driver: cloudhypervisor
+driverOptions:
+  binary: /opt/ship/bin/cloud-hypervisor
+  firmware: @FIRMWARE@
+  stateDir: /var/lib/ship/vms
+  storage: zfs
+  zfsDataset: @POOL@/ship
+  defaultImage: ubuntu-24.04
+  keepAutoSnapshots: 30
+  nested: auto
+  reserveMemoryMB: 4096
+  reserveVCPU: 2
+  cpuOvercommit: 4
+  memoryOvercommit: 1.0
+  shutdownTimeoutSeconds: 20
+  # publicHost: 203.0.113.10        # default: first IPv4 of the uplink
+  network:
+    pool: 10.88.0.0/16
+    uplink: @UPLINK@
+    ipv6Prefix: "@IPV6_PREFIX@"     # empty = no public IPv6 for sandboxes
+    apiPort: 8080
+    dnsPort: 10053
+    sshPortBase: 22000
+    rawPortMin: 40000
+    rawPortMax: 49999
+    # upstreamDns: [1.1.1.1, 9.9.9.9]  # default: systemd-resolved upstreams

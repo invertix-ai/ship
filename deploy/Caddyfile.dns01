@@ -1,0 +1,26 @@
+# Ship behind Caddy with a wildcard certificate via DNS-01 (one cert for every sandbox URL).
+# Placeholders are replaced by deploy/install.sh.
+{
+	email @EMAIL@
+}
+
+(shipd) {
+	reverse_proxy 127.0.0.1:8080 {
+		flush_interval -1
+		transport http {
+			read_timeout 0
+			write_timeout 0
+		}
+	}
+}
+
+api.@DOMAIN@, @DOMAIN@ {
+	import shipd
+}
+
+*.@HOST_DOMAIN@ {
+	tls {
+		dns @DNS_PROVIDER@ {env.@DNS_ENV@}
+	}
+	import shipd
+}

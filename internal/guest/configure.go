@@ -336,6 +336,9 @@ func (s *Server) mkdirAllOwnedBy(dir, owner string) error {
 	return nil
 }
 
+// networkdFile is written by the VM image's ship-config.service.
+const networkdFile = "/etc/systemd/network/10-ship.network"
+
 func (s *Server) applyNetwork(n agentapi.GuestNetwork) error {
 	if !s.cfg.System {
 		return nil
@@ -367,6 +370,11 @@ func (s *Server) applyNetwork(n agentapi.GuestNetwork) error {
 		if err := runQuiet("ip", args...); err != nil {
 			return err
 		}
+	}
+	// When the VM image configures networkd (cloud-hypervisor driver), DNS belongs to
+	// networkd + resolved: do not replace resolv.conf.
+	if _, err := os.Stat(networkdFile); err == nil {
+		return nil
 	}
 	if len(n.DNS) > 0 {
 		var b strings.Builder

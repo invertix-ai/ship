@@ -1,0 +1,15 @@
+[Unit]
+Description=Ship per-boot configuration from the config disk
+DefaultDependencies=no
+After=local-fs.target systemd-udevd.service systemd-udev-trigger.service
+Wants=network-pre.target
+Before=network-pre.target systemd-networkd.service systemd-resolved.service ship-agent.service ssh.service ssh.socket sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/ship/ship-config.sh
+StandardOutput=journal+console
+
+[Install]
+WantedBy=sysinit.target
