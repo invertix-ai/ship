@@ -3,7 +3,7 @@ Description=Ship desktop (Xvfb :1 + xfce session)
 After=network.target
 
 [Service]
-# Written by ship-agent: SHIP_DESKTOP_WIDTH/HEIGHT/MODE, SHIP_CHROME_PROFILE, SHIP_VIEW_ONLY.
+# Written by ship-agent: SHIP_DESKTOP_WIDTH/HEIGHT/MODE, SHIP_CHROME_PROFILE, SHIP_DESKTOP_VIEW_ONLY, DISPLAY.
 EnvironmentFile=-/etc/ship/desktop.env
 Type=simple
 User=user

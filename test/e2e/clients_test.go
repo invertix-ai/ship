@@ -201,9 +201,8 @@ func TestClientsEndToEnd(t *testing.T) {
 		if out, err := cli(t, "", "delete", fork, id, "--yes", "--json"); err != nil {
 			t.Fatalf("delete: %v %s", err, out)
 		}
-		if out, err := cli(t, "", "snapshot", "rm", "cli-snap"); err != nil {
-			// The save may still be finishing; the shipd cleanup removes sandboxes anyway.
-			t.Logf("snapshot rm: %v %s", err, out)
+		if out, err := cli(t, "", "snapshot", "rm", "cli-snap", "--yes"); err != nil {
+			t.Errorf("snapshot rm --yes: %v %s", err, out)
 		}
 	})
 

@@ -36,38 +36,38 @@ const (
 // Config configures the driver. The zero value works against a local Docker daemon.
 type Config struct {
 	// Binary is the docker CLI to run (default "docker"). Ignored when Runner is set.
-	Binary string
+	Binary string `json:"binary,omitempty" yaml:"binary,omitempty"`
 	// Runner overrides how docker is invoked (tests).
-	Runner Runner
+	Runner Runner `json:"-" yaml:"-"`
 
 	// Images maps a base image name (Source.Image) to a docker image reference.
 	// Default: {"ubuntu-24.04": "ship-sandbox:latest"}.
-	Images map[string]string
+	Images map[string]string `json:"images,omitempty" yaml:"images,omitempty"`
 	// DefaultImage is the base image name used when Source.Image is empty ("ubuntu-24.04").
-	DefaultImage string
+	DefaultImage string `json:"defaultImage,omitempty" yaml:"defaultImage,omitempty"`
 
 	// Network is an optional docker network to attach sandboxes to.
-	Network string
+	Network string `json:"network,omitempty" yaml:"network,omitempty"`
 	// AgentHostIP is the host address the agent port is published on (default 127.0.0.1).
-	AgentHostIP string
+	AgentHostIP string `json:"agentHostIP,omitempty" yaml:"agentHostIP,omitempty"`
 	// SSHHostIP is the host address the SSH port is published on (default 0.0.0.0).
-	SSHHostIP string
+	SSHHostIP string `json:"sshHostIP,omitempty" yaml:"sshHostIP,omitempty"`
 
 	// NetHelperImage, when set, is an image with nft used to load network rules from a
 	// helper container sharing the sandbox netns. Empty: `docker exec <sandbox> nft`.
-	NetHelperImage string
+	NetHelperImage string `json:"netHelperImage,omitempty" yaml:"netHelperImage,omitempty"`
 
 	// FlattenLayers: a snapshot whose image would exceed this many layers is flattened
 	// (export | import) instead of committed. Overlayfs caps lower layers near 128.
 	// Default 100.
-	FlattenLayers int
+	FlattenLayers int `json:"flattenLayers,omitempty" yaml:"flattenLayers,omitempty"`
 
 	// DiskGB is the disk budget reported by Capacity (docker cannot report free space of
 	// a remote daemon reliably). Default 200.
-	DiskGB int
+	DiskGB int `json:"diskGB,omitempty" yaml:"diskGB,omitempty"`
 
 	// StopTimeout is how long docker waits after SIGRTMIN+3 before SIGKILL. Default 10s.
-	StopTimeout time.Duration
+	StopTimeout time.Duration `json:"stopTimeout,omitempty" yaml:"stopTimeout,omitempty"`
 }
 
 func (c Config) withDefaults() Config {
