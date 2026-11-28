@@ -42,6 +42,9 @@ done
 MNT=$(mktemp -d)
 mount "$ROOT" "$MNT"
 install -m 0755 "$AGENT" "$MNT/usr/local/bin/ship-agent"
+# Guest tuning shipped next to this script (BBR, socket buffers, inotify limits).
+SYSCTL="$(cd "$(dirname "$0")/.." && pwd)/sysctl-perf.conf"
+[ -f "$SYSCTL" ] && install -m 0644 "$SYSCTL" "$MNT/etc/sysctl.d/90-ship-perf.conf"
 sync
 umount "$MNT"
 rmdir "$MNT"; MNT=""

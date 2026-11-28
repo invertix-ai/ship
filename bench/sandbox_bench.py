@@ -11,17 +11,20 @@ deleted at the end, also on errors.
 Metrics per provider (client side wall clock, seconds unless noted):
   api_rtt            GET /sandboxes round trip (network + API), p50 of 10
   create_ready       POST /sandboxes?wait=1 until state ready (cold start), per run
+  create_parallel    3 creates at once, until all are ready (wall)
   first_exec         first command right after ready
   exec_rtt           `true` round trip, p50/p95 of 20
   cpu_single         single-thread Python loop (fixed work)
   cpu_multi          4 parallel processes of the same work (wall)
   disk_write_mbps    1 GiB dd with fdatasync
   small_files        create + stat + delete 10k files
-  net_download_mbps  100 MB download from Cloudflare
+  net_download_cdn   100 MB from a large PyPI wheel (Fastly CDN: nearest edge for everyone)
+  net_download_eu    100 MB from proof.ovh.net (France: favours hosts in Europe)
   git_clone          git clone --depth 1 of expressjs/express
-  npm_install        npm install in that clone
-  pip_install        uv pip / pip install requests numpy into a venv
-  agent_task         clone + install + run the express test suite (a typical agent job)
+  npm_install        npm install in that clone (cold: no node_modules, empty npm cache)
+  pip_install        uv pip / pip install requests numpy into a venv (empty cache)
+  agent_task         clone + install + run the express test suite (a typical agent job,
+                     fresh: empty npm cache)
   fork_ready         fork of a running sandbox until ready
   stop               stop (snapshot) until archived
   resume_ready       resume until ready (within the warm window)
@@ -43,11 +46,12 @@ WORKLOADS = {
     "cpu_multi": "python3 -c 'import time,multiprocessing as m\ndef w(_):\n  s=0\n  for i in range(30_000_000): s+=i*i\n  return s\nt=time.time()\nm.Pool(4).map(w,range(4))\nprint(time.time()-t)'",
     "disk_write": "cd /home/user && rm -f bench.bin && s=$(date +%s.%N) && dd if=/dev/zero of=bench.bin bs=1M count=1024 conv=fdatasync status=none && e=$(date +%s.%N) && rm -f bench.bin && python3 -c \"print(1024/($e-$s))\"",
     "small_files": "cd /home/user && rm -rf sf && mkdir sf && s=$(date +%s.%N) && python3 -c \"import os\nfor i in range(10000): open(f'sf/{i}','w').write('x')\nfor i in range(10000): os.stat(f'sf/{i}')\nfor i in range(10000): os.remove(f'sf/{i}')\" && e=$(date +%s.%N) && rmdir sf && python3 -c \"print($e-$s)\"",
-    "net_download": "curl -fsS -o /dev/null -w '%{speed_download} %{size_download}' 'https://proof.ovh.net/files/100Mb.dat' | python3 -c 'import sys;sp,sz=sys.stdin.read().split();print(float(sp)*8/1e6 if float(sz)>5e7 else \"nan\")'",
+    "net_download_cdn": "u=$(python3 -c \"import json,urllib.request;d=json.load(urllib.request.urlopen('https://pypi.org/pypi/torch/2.5.1/json'));print([f['url'] for f in d['urls'] if f['filename'].endswith('cp312-cp312-manylinux1_x86_64.whl')][0])\") && curl -fsS -r 0-104857599 -o /dev/null -w '%{speed_download} %{size_download}' \"$u\" | python3 -c 'import sys;sp,sz=sys.stdin.read().split();print(float(sp)*8/1e6 if float(sz)>5e7 else \"nan\")'",
+    "net_download_eu": "curl -fsS -o /dev/null -w '%{speed_download} %{size_download}' 'https://proof.ovh.net/files/100Mb.dat' | python3 -c 'import sys;sp,sz=sys.stdin.read().split();print(float(sp)*8/1e6 if float(sz)>5e7 else \"nan\")'",
     "git_clone": "cd /home/user && rm -rf express && s=$(date +%s.%N) && git clone -q --depth 1 https://github.com/expressjs/express && e=$(date +%s.%N) && python3 -c \"print($e-$s)\"",
-    "npm_install": "cd /home/user/express && s=$(date +%s.%N) && npm install --silent --no-audit --no-fund >/dev/null 2>&1 && e=$(date +%s.%N) && python3 -c \"print($e-$s)\"",
-    "pip_install": "cd /home/user && rm -rf venv && s=$(date +%s.%N) && (if command -v uv >/dev/null; then uv venv -q venv && VIRTUAL_ENV=$PWD/venv uv pip install -q requests numpy; else python3 -m venv venv && venv/bin/pip install -q requests numpy; fi) && e=$(date +%s.%N) && python3 -c \"print($e-$s)\"",
-    "agent_task": "cd /home/user && rm -rf agent && s=$(date +%s.%N) && git clone -q --depth 1 https://github.com/expressjs/express agent && cd agent && npm install --silent --no-audit --no-fund >/dev/null 2>&1 && npx mocha --require test/support/env --reporter dot --check-leaks test/ test/acceptance/ >/tmp/t.log 2>&1; rc=$?; e=$(date +%s.%N) && python3 -c \"print($e-$s)\" && echo rc=$rc",
+    "npm_install": "cd /home/user/express && rm -rf node_modules package-lock.json ~/.npm && s=$(date +%s.%N) && npm install --silent --no-audit --no-fund >/dev/null 2>&1 && e=$(date +%s.%N) && python3 -c \"print($e-$s)\"",
+    "pip_install": "cd /home/user && rm -rf venv && (uv cache clean -q >/dev/null 2>&1; rm -rf ~/.cache/pip ~/.cache/uv) && s=$(date +%s.%N) && (if command -v uv >/dev/null; then uv venv -q venv && VIRTUAL_ENV=$PWD/venv uv pip install -q requests numpy; else python3 -m venv venv && venv/bin/pip install -q requests numpy; fi) && e=$(date +%s.%N) && python3 -c \"print($e-$s)\"",
+    "agent_task": "cd /home/user && rm -rf agent ~/.npm && s=$(date +%s.%N) && git clone -q --depth 1 https://github.com/expressjs/express agent && cd agent && npm install --silent --no-audit --no-fund >/dev/null 2>&1 && npx mocha --require test/support/env --reporter dot --check-leaks test/ test/acceptance/ >/tmp/t.log 2>&1; rc=$?; e=$(date +%s.%N) && python3 -c \"print($e-$s)\" && echo rc=$rc",
 }
 
 
@@ -118,7 +122,7 @@ def timed(fn):
     return time.perf_counter() - t, out
 
 
-def bench(api, runs, created, log):
+def bench(api, runs, created, log, reps=3):
     res = {"provider": api.name}
     rtts = [timed(lambda: api.call("GET", "/sandboxes?limit=1"))[0] for _ in range(10)]
     res["api_rtt_p50"] = pct(rtts, 50)
@@ -155,24 +159,47 @@ def bench(api, runs, created, log):
     res["create_ready"] = creates
     res["first_exec"] = first
 
+    # Three creates at once (agents fan out): wall time until all are ready.
+    def one(i):
+        r = api.call("POST", "/sandboxes?wait=1", {"type": "default", "labels": LABELS, "name": f"bench-par-{i}", "ttlSeconds": 1800})
+        sb = r.get("sandbox", r)
+        created.append(sb["id"])
+        if sb.get("state") != "ready":
+            sb = api.wait_state(sb["id"], {"ready", "idle", "running"})
+        return sb["id"]
+    try:
+        t, ids = timed(lambda: list(cf.ThreadPoolExecutor(3).map(one, range(3))))
+        res["create_parallel"] = t
+        log(f"{api.name} 3 parallel creates: {t:.2f}s")
+        for x in ids:
+            api.remove(x)
+    except Exception as e:
+        log(f"{api.name} parallel create failed: {e}")
+        res["create_parallel"] = None
+
     sid = keep
     ex = [timed(lambda: api.exec(sid, "true"))[0] for _ in range(20)]
     res["exec_rtt_p50"], res["exec_rtt_p95"] = pct(ex, 50), pct(ex, 95)
     log(f"{api.name} exec rtt p50 {res['exec_rtt_p50']*1000:.0f} ms")
 
-    info = api.exec(sid, "nproc; free -m | awk '/Mem/{print $2}'; uname -r; cat /proc/cpuinfo | grep -m1 'model name'")
+    info = api.exec(sid, "nproc; free -m | awk '/Mem/{print $2}'; uname -r; cat /proc/cpuinfo | grep -m1 'model name'; lscpu | grep -m1 '^Model:'; python3 -V; node -v")
     res["machine"] = (info.get("stdout") or "").strip().splitlines()
 
-    for name in ["cpu_single", "cpu_multi", "disk_write", "small_files", "net_download", "git_clone", "npm_install", "pip_install", "agent_task"]:
-        t, r = timed(lambda: api.exec(sid, WORKLOADS[name], timeout=900))
-        out = (r.get("stdout") or "").strip().splitlines()
-        val = None
-        try:
-            val = float(out[0])
-        except (ValueError, IndexError):
-            pass
-        res[name] = {"value": val, "wall": t, "exit": r.get("exitCode"), "extra": out[1:], "stderr": (r.get("stderr") or "")[-300:] if r.get("exitCode") else ""}
-        log(f"{api.name} {name}: {val} (exit {r.get('exitCode')}, wall {t:.1f}s)")
+    for name in ["cpu_single", "cpu_multi", "disk_write", "small_files", "net_download_cdn", "net_download_eu", "git_clone", "npm_install", "pip_install", "agent_task"]:
+        vals, runs = [], []
+        for _ in range(reps):
+            t, r = timed(lambda: api.exec(sid, WORKLOADS[name], timeout=900))
+            out = (r.get("stdout") or "").strip().splitlines()
+            val = None
+            try:
+                val = float(out[0])
+            except (ValueError, IndexError):
+                pass
+            if val is not None and val == val:
+                vals.append(val)
+            runs.append({"value": val, "wall": t, "exit": r.get("exitCode"), "extra": out[1:], "stderr": (r.get("stderr") or "")[-300:] if r.get("exitCode") else ""})
+        res[name] = {"value": statistics.median(vals) if vals else None, "values": vals, "runs": runs}
+        log(f"{api.name} {name}: median {res[name]['value']} of {vals}")
 
     # Fork of the running sandbox (it has a cloned repo and node_modules now).
     try:
@@ -211,6 +238,7 @@ def main():
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--out", default="results.json")
     ap.add_argument("--only", default="")
+    ap.add_argument("--reps", type=int, default=3, help="repetitions of each workload")
     a = ap.parse_args()
     apis = []
     if os.environ.get("SHIP_KEY") and a.only in ("", "ship"):
@@ -225,7 +253,7 @@ def main():
     for api in apis:
         created = []
         try:
-            results[api.name] = bench(api, a.runs, created, log)
+            results[api.name] = bench(api, a.runs, created, log, a.reps)
         except Exception as e:  # keep the other provider's results
             log(f"{api.name} FAILED: {e}")
             results[api.name] = {"provider": api.name, "error": str(e)}

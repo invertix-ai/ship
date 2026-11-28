@@ -5,3 +5,4 @@
 !images/sandbox/desktop-session.sh
 !images/sandbox/desktop-stream.sh
 !images/sandbox/units
+!images/sandbox/sysctl-perf.conf

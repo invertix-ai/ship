@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/VishiATChoudhary/ship/internal/config"
+	"github.com/VishiATChoudhary/ship/internal/runtime"
 	"github.com/VishiATChoudhary/ship/internal/store"
 )
 
@@ -111,12 +112,30 @@ func (c *Core) Start(ctx context.Context) error {
 		return err
 	}
 	c.recoverAfterRestart(ctx)
+	c.prewarm(ctx)
 	c.loop("reconcile", 5*time.Second, c.reconcile)
 	c.loop("health", 15*time.Second, c.healthCheck)
 	c.loop("snapshots", c.cfg.Defaults.SnapshotInterval, c.periodicSnapshots)
 	c.loop("retention", 10*time.Minute, c.retention)
 	c.loop("deletions", 3*time.Second, c.processDeletions)
 	return nil
+}
+
+// prewarm asks drivers that support it to prepare fast starts of the default image and
+// type (warm templates).
+func (c *Core) prewarm(ctx context.Context) {
+	typ := c.cfg.Defaults.Type
+	if typ == "" {
+		typ = "default"
+	}
+	if _, ok := c.cfg.Sizes[typ]; !ok {
+		return
+	}
+	for _, n := range c.sched.Nodes() {
+		if p, ok := n.Driver().(runtime.Prewarmer); ok {
+			p.Prewarm(ctx, c.cfg.Defaults.Image, c.size(typ))
+		}
+	}
 }
 
 func (c *Core) loop(name string, every time.Duration, fn func(context.Context)) {

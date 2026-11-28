@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -35,7 +36,11 @@ func (s *Server) handleReidentify(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) reidentify(req agentapi.ReidentifyRequest) agentapi.ReidentifyResult {
 	var errs []string
+	t0, last := time.Now(), time.Now()
+	var timings []string
 	add := func(step string, err error) {
+		timings = append(timings, step+"="+time.Since(last).Round(time.Millisecond).String())
+		last = time.Now()
 		if err != nil {
 			errs = append(errs, step+": "+err.Error())
 			s.log.Warn("reidentify", "step", step, "err", err)
@@ -75,7 +80,8 @@ func (s *Server) reidentify(req agentapi.ReidentifyRequest) agentapi.ReidentifyR
 		add("token", writeFileAtomic(s.cfg.TokenPath, []byte(tok+"\n"), 0o600))
 	}
 	s.newToken.Store(&tok)
-	return agentapi.ReidentifyResult{OK: len(errs) == 0, Errors: errs}
+	timings = append(timings, "total="+time.Since(t0).Round(time.Millisecond).String())
+	return agentapi.ReidentifyResult{OK: len(errs) == 0, Errors: errs, Timings: timings}
 }
 
 // newMachineID writes a fresh random /etc/machine-id (systemd format: 32 hex digits).
@@ -87,8 +93,9 @@ func newMachineID() error {
 	return writeFileAtomic("/etc/machine-id", []byte(hex.EncodeToString(b)+"\n"), 0o444)
 }
 
-// reconfigureNetworkd replaces the networkd unit, drops the copied addresses and lets
-// networkd apply the new ones.
+// reconfigureNetworkd replaces the networkd unit and applies the new addresses, routes and
+// DNS servers directly (milliseconds), so the copy is reachable as soon as this returns.
+// networkd then reloads the unit in the background and ends up with the same state.
 func (s *Server) reconfigureNetworkd(unit string, n agentapi.GuestNetwork) error {
 	if err := writeFileAtomic(networkdFile, []byte(unit), 0o644); err != nil {
 		return err
@@ -100,38 +107,108 @@ func (s *Server) reconfigureNetworkd(unit string, n agentapi.GuestNetwork) error
 	if iface == "" {
 		return fmt.Errorf("no network interface found")
 	}
-	_ = runQuiet("ip", "-4", "addr", "flush", "dev", iface)
-	_ = runQuiet("ip", "-6", "addr", "flush", "dev", iface, "scope", "global")
+	n.Interface = iface
+	// Drop the copied addresses (one ip process: each exec costs page faults in a fresh
+	// copy), let networkd apply the new unit, then wait for its result by reading kernel
+	// state directly (no more processes) so the copy is only handed out once networkd is
+	// done with the link and nothing changes under the next steps.
+	flush := exec.Command("ip", "-force", "-batch", "-")
+	flush.Stdin = strings.NewReader(fmt.Sprintf("-4 addr flush dev %s\n-6 addr flush dev %s scope global\n", iface, iface))
+	_ = flush.Run()
 	if err := runQuiet("networkctl", "reload"); err != nil {
 		return s.applyNetwork(n)
 	}
 	if err := runQuiet("networkctl", "reconfigure", iface); err != nil {
 		return s.applyNetwork(n)
 	}
-	// networkd applies asynchronously; make sure the address is there before the host
-	// starts using it, falling back to setting it directly.
-	if n.IPv4CIDR != "" {
-		deadline := time.Now().Add(3 * time.Second)
-		for time.Now().Before(deadline) {
-			if out, err := exec.Command("ip", "-4", "-o", "addr", "show", "dev", iface).Output(); err == nil && strings.Contains(string(out), " "+n.IPv4CIDR+" ") {
-				return nil
-			}
-			time.Sleep(50 * time.Millisecond)
-		}
-		return s.applyNetwork(n)
+	if waitNetwork(n, 3*time.Second) {
+		return nil
 	}
-	return nil
+	return s.applyNetwork(n)
 }
 
-// newHostKeys replaces the SSH host keys and restarts sshd when it runs.
+// waitNetwork polls until n.Interface has the IPv4 address, the default route via
+// n.Gateway4 and resolved lists the DNS servers (whatever of these n sets).
+func waitNetwork(n agentapi.GuestNetwork, max time.Duration) bool {
+	deadline := time.Now().Add(max)
+	for {
+		if networkApplied(n) {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func networkApplied(n agentapi.GuestNetwork) bool {
+	if n.IPv4CIDR != "" {
+		ifi, err := net.InterfaceByName(n.Interface)
+		if err != nil {
+			return false
+		}
+		addrs, _ := ifi.Addrs()
+		found := false
+		for _, a := range addrs {
+			if a.String() == n.IPv4CIDR {
+				found = true
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	if n.Gateway4 != "" && !hasDefaultRouteVia(n.Interface, n.Gateway4) {
+		return false
+	}
+	if len(n.DNS) > 0 {
+		b, err := os.ReadFile("/run/systemd/resolve/resolv.conf")
+		if err == nil && !strings.Contains(string(b), "nameserver "+n.DNS[0]) {
+			return false
+		}
+	}
+	return true
+}
+
+// hasDefaultRouteVia reads /proc/net/route for a default route via gw on iface.
+func hasDefaultRouteVia(iface, gw string) bool {
+	ip := net.ParseIP(gw).To4()
+	if ip == nil {
+		return false
+	}
+	want := fmt.Sprintf("%02X%02X%02X%02X", ip[3], ip[2], ip[1], ip[0])
+	b, err := os.ReadFile("/proc/net/route")
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(b), "\n")[1:] {
+		f := strings.Fields(line)
+		if len(f) >= 3 && f[0] == iface && f[1] == "00000000" && f[2] == want {
+			return true
+		}
+	}
+	return false
+}
+
+// newHostKeys replaces the SSH host keys and restarts sshd when it runs. Ed25519 and ECDSA
+// keys take milliseconds and are ready before the copy is handed out; the RSA key (about a
+// second) follows in the background, and sshd is restarted again once it exists. sshd
+// reads its host keys per connection, so no copied key is served after this returns.
 func newHostKeys() error {
 	old, _ := filepath.Glob("/etc/ssh/ssh_host_*")
 	for _, f := range old {
 		_ = os.Remove(f)
 	}
-	if err := runQuiet("ssh-keygen", "-A"); err != nil {
-		return err
+	for _, t := range []string{"ed25519", "ecdsa"} {
+		f := "/etc/ssh/ssh_host_" + t + "_key"
+		if err := runQuiet("ssh-keygen", "-q", "-t", t, "-N", "", "-C", "", "-f", f); err != nil {
+			return err
+		}
 	}
-	_ = runQuiet("systemctl", "try-restart", "ssh.service")
+	go func() {
+		_ = runQuiet("ssh-keygen", "-A")
+		_ = runQuiet("systemctl", "try-restart", "ssh.service")
+	}()
 	return nil
 }

@@ -31,11 +31,11 @@ func TestBuildArgs(t *testing.T) {
 		"--memory size=4096M,mergeable=on",
 		"--balloon size=0,deflate_on_oom=on,free_page_reporting=on",
 		"--firmware /fw/CLOUDHV.fd",
-		"--disk path=/dev/zvol/tank/ship/sb/sb_1,image_type=raw,direct=on path=/var/lib/ship/vms/sb_1/config.img,image_type=raw,readonly=on",
+		"--disk path=/dev/zvol/tank/ship/sb/sb_1,image_type=raw,num_queues=2,queue_size=256,direct=on path=/var/lib/ship/vms/sb_1/config.img,image_type=raw,readonly=on",
 		"--vsock cid=7,socket=/var/lib/ship/vms/sb_1/vsock.sock",
 		"--serial file=/var/lib/ship/vms/sb_1/serial.log --console off",
 		"--rng src=/dev/urandom",
-		"--net tap=ship4,mac=02:53:48:00:00:04",
+		"--net tap=ship4,mac=02:53:48:00:00:04,offload_tso=on,offload_ufo=on,offload_csum=on",
 	} {
 		if !strings.Contains(args, want) {
 			t.Errorf("missing %q in %s", want, args)
@@ -45,10 +45,26 @@ func TestBuildArgs(t *testing.T) {
 	if strings.Contains(args, "nested") || strings.Contains(args, "direct=on") {
 		t.Errorf("unexpected flags: %s", args)
 	}
-	c.DisableKSM, c.DisableBalloon = true, true
+	c.DisableKSM, c.DisableBalloon, c.DisableNetOffload = true, true, true
 	args = strings.Join(buildArgs(c, v, "/disks/sb_1.raw", false, false), " ")
-	if strings.Contains(args, "mergeable") || strings.Contains(args, "--balloon") {
+	if strings.Contains(args, "mergeable") || strings.Contains(args, "--balloon") || strings.Contains(args, "offload") {
 		t.Errorf("ksm/balloon not disabled: %s", args)
+	}
+}
+
+func TestWarmID(t *testing.T) {
+	s := runtime.Size{VCPU: 4, MemoryMB: 8192, DiskGB: 51}
+	a := warmID("ubuntu-24.04", "123", s)
+	if !isTemplate(a) || !storage.ValidName(a) {
+		t.Fatalf("bad template id %q", a)
+	}
+	if a != warmID("ubuntu-24.04", "123", s) {
+		t.Fatal("template id not stable")
+	}
+	for _, b := range []string{warmID("ubuntu-24.04", "124", s), warmID("other", "123", s), warmID("ubuntu-24.04", "123", runtime.Size{VCPU: 2, MemoryMB: 8192, DiskGB: 51})} {
+		if a == b {
+			t.Fatal("template id ignores image version or size")
+		}
 	}
 }
 

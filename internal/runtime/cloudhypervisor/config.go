@@ -73,6 +73,16 @@ type Config struct {
 	// reporting, so memory the guest frees goes back to the host without any slowdown).
 	DisableBalloon bool `yaml:"disableBalloon"`
 
+	// DisableWarm turns off warm templates (on by default). With them, the first sandbox of
+	// an image and size is booted normally and a hidden template of that image and size is
+	// booted and captured once in the background; later sandboxes are copy-on-write
+	// restores of that capture and are ready in about a second instead of a full boot.
+	DisableWarm bool `yaml:"disableWarm"`
+
+	// DisableNetOffload turns off virtio-net checksum and segmentation offloads (on by
+	// default; they raise guest network throughput and lower host CPU per byte).
+	DisableNetOffload bool `yaml:"disableNetOffload"`
+
 	// ShutdownTimeoutSeconds is how long Destroy waits after the ACPI power button before
 	// killing the VM (default 20).
 	ShutdownTimeoutSeconds int `yaml:"shutdownTimeoutSeconds"`

@@ -271,6 +271,7 @@ install_ship_files() {
   install -d -m 0755 /etc/ship /usr/local/lib/ship /var/lib/ship-agent
   install -m 0755 "$SCRIPT_DIR/desktop-session.sh" /usr/local/lib/ship/desktop-session.sh
   install -m 0755 "$SCRIPT_DIR/desktop-stream.sh" /usr/local/lib/ship/desktop-stream.sh
+  [ -f "$SCRIPT_DIR/sysctl-perf.conf" ] && install -m 0644 "$SCRIPT_DIR/sysctl-perf.conf" /etc/sysctl.d/90-ship-perf.conf
   local u
   for u in ship-agent ship-ssh-keygen ship-desktop ship-vnc ship-novnc ship-stream; do
     install -m 0644 "$SCRIPT_DIR/units/$u.service" "/etc/systemd/system/$u.service"

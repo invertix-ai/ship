@@ -98,6 +98,11 @@ func buildArgs(c Config, v *vm, disk string, blockDev, nested bool) []string {
 		cpus += ",nested=on"
 	}
 	root := "path=" + disk + ",image_type=raw"
+	if q := max(v.st.Size.VCPU, 1); q > 1 {
+		// One virtio-blk queue per vCPU: parallel I/O (npm, builds) does not serialize on
+		// one queue.
+		root += fmt.Sprintf(",num_queues=%d,queue_size=256", min(q, 8))
+	}
 	if blockDev {
 		// O_DIRECT: writes bypass the host page cache, so a zfs snapshot taken while the
 		// VM runs contains everything the guest wrote.
@@ -122,7 +127,11 @@ func buildArgs(c Config, v *vm, disk string, blockDev, nested bool) []string {
 		args = append(args, "--balloon", "size=0,deflate_on_oom=on,free_page_reporting=on")
 	}
 	if l := v.st.Lease; l != nil {
-		args = append(args, "--net", fmt.Sprintf("tap=%s,mac=%s", l.TAP, l.MAC))
+		netArg := fmt.Sprintf("tap=%s,mac=%s", l.TAP, l.MAC)
+		if !c.DisableNetOffload {
+			netArg += ",offload_tso=on,offload_ufo=on,offload_csum=on"
+		}
+		args = append(args, "--net", netArg)
 	}
 	return args
 }

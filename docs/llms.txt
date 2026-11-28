@@ -17,6 +17,7 @@ Every page is plain Markdown at <server>/docs/<page>.md. Start with the agent pr
 - [ship-agent (guest agent)](/docs/guest-agent.md): `ship-agent` runs as root inside every sandbox (systemd unit `ship-agent.service`) and serves the protocol documented in `pkg/agentapi/agentapi.go`. shipd talks to it with `internal/agentclient`.
 - [images/sandbox](/docs/sandbox-image.md): The Ship sandbox OS: Ubuntu 24.04 (amd64 or arm64) with systemd, SSH, Docker, language toolchains, coding agent CLIs and a desktop. One script, `provision.sh`, builds it for every runtime driver:
 - [Hosting research: cheapest hardware for KVM microVM sandboxes](/docs/research/bare-metal.md): Date: 2026-11-27
+- [Benchmarks: Ship vs Boat](/docs/benchmarks.md): Script: [`bench/sandbox_bench.py`](../bench/sandbox_bench.py). It drives any Boat-compatible API (same paths for Ship and Boat), creates only sandboxes labelled `bench=ship-vs-boat` and deletes or stops them at the end. Every workload runs 3 times in the same sandbox and the median is reported; inst
 - [Desktop streaming](/docs/desktop.md): Every sandbox has a graphical desktop (Xvfb `:1`, xfce, Chrome). `ship desktop <id>` (or `POST /api/v1/sandboxes/{id}/desktop`, or "Open desktop" in the dashboard) starts it and returns a URL that opens it in a normal browser tab. No client install is needed.
 - [Pricing and unit economics](/docs/pricing.md): These are the defaults that ship with shipd (`internal/config/config.go`). Operators change them in `shipd.yaml` under `sizes` and `plans`.
 

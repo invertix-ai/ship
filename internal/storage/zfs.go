@@ -121,6 +121,19 @@ func (z *ZFS) ImportImage(ctx context.Context, name, rawPath string) error {
 	return err
 }
 
+// ImageVersion identifies the current content of an image (the guid of its base
+// snapshot, which changes when the image is re-imported or updated).
+func (z *ZFS) ImageVersion(ctx context.Context, name string) (string, error) {
+	if err := checkName("image", name); err != nil {
+		return "", err
+	}
+	out, err := z.zfs(ctx, "get", "-Hp", "-o", "value", "guid", z.imageSnap(name))
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
 func (z *ZFS) Exists(ctx context.Context, id string) (bool, error) {
 	if err := checkName("sandbox id", id); err != nil {
 		return false, err

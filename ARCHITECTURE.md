@@ -64,7 +64,12 @@ goes through the guest agent. Drivers only provide a way to dial the agent
   pause for 8 GB), then each copy is a `zfs clone` restored with
   `memory_restore_mode=copyonwrite` (copies share unwritten pages) and re-identified through
   the agent (`/v1/reidentify`: token, hostname, address, machine-id, SSH host keys, clock,
-  kernel RNG reseed). A stopped sandbox (or `--cold`) forks with `zfs clone` and boots. Stop keeps
+  kernel RNG reseed). A stopped sandbox (or `--cold`) forks with `zfs clone` and boots. Creates
+  use the same machinery: per image and size the driver boots one hidden warm template
+  (`tpl-*`), lets it settle, captures it live into a huge-page tmpfs (`liveDir`) and stops it;
+  a new sandbox is a `zfs clone` of the template snapshot restored copy-on-write and
+  re-identified (about 0.25 s on bare metal instead of an 8 to 10 s boot). Templates are rebuilt
+  when the image changes (ZFS guid of `@base`). Stop keeps
   the paused VM for 10 minutes so a quick resume keeps memory and processes. Networking:
   one TAP per VM with a /30, NAT out, per-sandbox nftables chains, DNS allow-list proxy,
   optional public IPv6 from the host /64. Nested virtualization is passed through.

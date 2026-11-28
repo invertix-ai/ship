@@ -54,6 +54,12 @@ type LiveImage struct {
 // LiveForker is implemented by drivers that can copy a running machine with its memory
 // (live fork). Start with Source.Live restores a copy and gives it the identity of the new
 // spec (token, hostname, addresses) through the guest agent before returning.
+// Prewarmer is implemented by drivers that can prepare fast starts of an image and size
+// ahead of time (warm templates). Prewarm returns at once; the work runs in the background.
+type Prewarmer interface {
+	Prewarm(ctx context.Context, image string, size Size)
+}
+
 type LiveForker interface {
 	// CaptureLive pauses the machine briefly, captures memory and disk, and resumes it.
 	CaptureLive(ctx context.Context, sandboxID string) (LiveImage, error)
@@ -84,6 +90,8 @@ type Machine struct {
 	DiskReused bool
 	// Live is true when Start restored the memory of a live capture (Source.Live).
 	Live bool
+	// Warm is true when Start copied a warm template instead of booting (Prewarmer).
+	Warm bool
 }
 
 type SnapshotRef struct {

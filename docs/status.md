@@ -4,6 +4,12 @@ Last updated 2026-11-28.
 
 ## Verified on real machines
 
+* **Warm templates and the Boat benchmark** (2026-11-28, EC2 `c8a.metal-24xl`, bare metal Zen 5):
+  creates are ready in 0.26 to 0.29 s (3 at once in 0.34 s); on nested EC2 `m8i.2xlarge` in 0.65
+  to 0.8 s (was 10 s). Ship beat Boat on every metric of `bench/sandbox_bench.py` run at the same
+  time except a download from France (distance); on Boat's fastest hosts (desktop-class Zen 5) Boat
+  is still about 10% ahead on one-thread CPU. See [benchmarks.md](benchmarks.md).
+
 * **Live fork on EC2** (m8i.2xlarge, nested KVM, Cloud Hypervisor v55.0, full image): forking a
   running sandbox pauses it for about 2 s and the fork is ready in about 3.7 s end to end. The
   fork keeps running processes (a counter loop kept counting), RAM-only files in `/dev/shm`

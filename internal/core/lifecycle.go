@@ -104,6 +104,7 @@ func (c *Core) boot(ctx context.Context, id string, mode bootMode, src runtime.S
 		return nil
 	}
 	sz := c.size(sb.Type)
+	t0 := time.Now()
 	node, err := c.sched.Place(ctx, id, sz, sb.Node)
 	if err != nil {
 		return err
@@ -164,6 +165,7 @@ func (c *Core) boot(ctx context.Context, id string, mode bootMode, src runtime.S
 			return fmt.Errorf("start machine: %w", err)
 		}
 	}
+	tMachine := time.Since(t0)
 	c.dropClient(id)
 	sb, err = c.mutate(ctx, id, func(sb *store.Sandbox) error {
 		sb.Node = node.Name()
@@ -180,6 +182,7 @@ func (c *Core) boot(ctx context.Context, id string, mode bootMode, src runtime.S
 	if err := c.waitReadyAndConfigure(ctx, sb); err != nil {
 		return err
 	}
+	tAgent := time.Since(t0)
 	if st, err := d.SetNetworkPolicy(ctx, id, sb.Network); err == nil {
 		sb.Network.Status = st
 	} else if errors.Is(err, runtime.ErrUnsupported) {
@@ -214,6 +217,8 @@ func (c *Core) boot(ctx context.Context, id string, mode bootMode, src runtime.S
 		return err
 	}
 	c.openUsage(ctx, sb)
+	c.log.Info("sandbox booted", "sandbox", id, "mode", mode.String(), "warm", m.Warm, "machine", tMachine.Round(time.Millisecond),
+		"agent", tAgent.Round(time.Millisecond), "total", time.Since(t0).Round(time.Millisecond))
 	c.mu.Lock()
 	delete(c.health, id)
 	c.mu.Unlock()

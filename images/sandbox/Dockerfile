@@ -11,7 +11,7 @@ ARG SHIP_IMAGE_VERSION=dev
 
 ENV container=docker
 
-COPY images/sandbox/provision.sh images/sandbox/desktop-session.sh images/sandbox/desktop-stream.sh /tmp/ship-provision/
+COPY images/sandbox/provision.sh images/sandbox/desktop-session.sh images/sandbox/desktop-stream.sh images/sandbox/sysctl-perf.conf /tmp/ship-provision/
 COPY images/sandbox/units/ /tmp/ship-provision/units/
 RUN SHIP_IMAGE_TARGET=docker SHIP_SLIM=${SHIP_SLIM} SHIP_IMAGE_VERSION=${SHIP_IMAGE_VERSION} \
       bash /tmp/ship-provision/provision.sh \

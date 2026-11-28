@@ -31,4 +31,6 @@ type ReidentifyResult struct {
 	OK bool `json:"ok"`
 	// Errors lists steps that failed ("step: error"); the token is switched regardless.
 	Errors []string `json:"errors,omitempty"`
+	// Timings lists how long each step took ("step=12ms"), for the host's logs.
+	Timings []string `json:"timings,omitempty"`
 }

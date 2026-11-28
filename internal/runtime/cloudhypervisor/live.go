@@ -172,11 +172,13 @@ func (d *Driver) startLive(ctx context.Context, v *vm, imgID string, meta liveMe
 	if err := os.WriteFile(v.path("agent-token"), []byte(token), 0o600); err != nil {
 		return err
 	}
+	tPrep := time.Now()
 	args := []string{"--api-socket", "path=" + v.path("api.sock"),
 		"--restore", "source_url=file://" + rdir + ",memory_restore_mode=copyonwrite,resume=true"}
 	if err := d.launchArgs(ctx, v, args); err != nil {
 		return err
 	}
+	tRestore := time.Now()
 	// Re-identify through the copy's own vsock socket with the source token.
 	cl := agentclient.New(func(ctx context.Context) (net.Conn, error) {
 		return dialVsock(ctx, v.path("vsock.sock"), agentapi.VsockPort)
@@ -186,7 +188,10 @@ func (d *Driver) startLive(ctx context.Context, v *vm, imgID string, meta liveMe
 	req := agentapi.ReidentifyRequest{Token: token, SandboxID: v.st.SandboxID, Hostname: v.st.Hostname,
 		Network: gn, NetworkdUnit: NetworkdUnit(gn), Entropy: entropy, NewHostKeys: true}
 	deadline := time.Now().Add(20 * time.Second)
+	attempts := 0
+	var firstErr error
 	for {
+		attempts++
 		req.UnixNano = time.Now().UnixNano()
 		rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		res, err := cl.Reidentify(rctx, req)
@@ -195,6 +200,8 @@ func (d *Driver) startLive(ctx context.Context, v *vm, imgID string, meta liveMe
 			if !res.OK {
 				d.log.Warn("cloudhypervisor: reidentify", "sandbox", v.st.SandboxID, "errors", res.Errors)
 			}
+			d.log.Info("cloudhypervisor: live restore", "sandbox", v.st.SandboxID, "restore", tRestore.Sub(tPrep).Round(time.Millisecond),
+				"reidentify", time.Since(tRestore).Round(time.Millisecond), "guest", strings.Join(res.Timings, " "), "attempts", attempts, "firstErr", firstErr)
 			break
 		}
 		if agentclient.IsNotFound(err) {
@@ -206,7 +213,10 @@ func (d *Driver) startLive(ctx context.Context, v *vm, imgID string, meta liveMe
 			d.kill(v)
 			return fmt.Errorf("re-identify live copy: %w", err)
 		}
-		time.Sleep(100 * time.Millisecond)
+		if firstErr == nil {
+			firstErr = err
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	return v.save()
 }

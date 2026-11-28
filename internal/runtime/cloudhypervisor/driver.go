@@ -13,6 +13,7 @@ import (
 	goruntime "runtime"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/VishiATChoudhary/ship/internal/netpol"
 	"github.com/VishiATChoudhary/ship/internal/runtime"
@@ -40,6 +41,7 @@ type Driver struct {
 	vms map[string]*vm
 
 	browse *browseCache
+	warm   warmPool
 }
 
 var _ runtime.Driver = (*Driver)(nil)
@@ -59,7 +61,8 @@ func New(ctx context.Context, cfg Config, opt Options) (*Driver, error) {
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
-	d := &Driver{cfg: cfg, log: opt.Logger, run: opt.Runner, vms: map[string]*vm{}, host: readHostInfo()}
+	d := &Driver{cfg: cfg, log: opt.Logger, run: opt.Runner, vms: map[string]*vm{}, host: readHostInfo(),
+		warm: warmPool{ready: map[string]string{}, building: map[string]bool{}}}
 	if d.log == nil {
 		d.log = slog.Default()
 	}
@@ -120,6 +123,9 @@ func New(ctx context.Context, cfg Config, opt Options) (*Driver, error) {
 		return nil, err
 	}
 	d.browse = newBrowseCache(d.disks)
+	if d.warmEnabled() {
+		d.loadWarm(ctx)
+	}
 	return d, nil
 }
 
@@ -282,9 +288,26 @@ func (d *Driver) Start(ctx context.Context, spec runtime.MachineSpec) (*runtime.
 		spec.Source = runtime.Source{Snapshot: spec.Source.Snapshot}
 	}
 
+	// Warm template: a fresh sandbox from an image is a copy of a booted, settled template
+	// of that image and size. Without one yet, boot normally and build it for next time.
+	warm, image := false, spec.Source.Image
+	if image == "" {
+		image = d.cfg.DefaultImage
+	}
+	if !isLive && spec.Source.Snapshot == "" && !isTemplate(id) && d.warmEnabled() {
+		if imgID, meta, ok := d.warmImage(ctx, image, size); ok {
+			live, isLive, liveID, warm = meta, true, imgID, true
+			spec.Source = runtime.Source{Snapshot: meta.Disk.ID}
+		} else {
+			defer d.Prewarm(context.WithoutCancel(ctx), image, size)
+		}
+	}
+
+	tStart := time.Now()
 	if err := d.prepareDisk(ctx, id, spec.Source, size.DiskGB); err != nil {
 		return nil, err
 	}
+	tDisk := time.Since(tStart)
 
 	v.st.Size = size
 	v.st.Hostname = spec.Hostname
@@ -302,6 +325,7 @@ func (d *Driver) Start(ctx context.Context, spec runtime.MachineSpec) (*runtime.
 	}
 	v.st.Lease, v.st.Attached = &lease, true
 	v.st.CID = uint32(3 + lease.Index)
+	tNet := time.Since(tStart)
 
 	var bootErr error
 	if isLive {
@@ -310,6 +334,16 @@ func (d *Driver) Start(ctx context.Context, spec runtime.MachineSpec) (*runtime.
 			d.log.Warn("cloudhypervisor: guest agent too old for live fork, booting from its disk", "sandbox", id)
 			isLive = false
 			bootErr = d.bootPrepared(ctx, v, spec.AgentToken)
+		} else if bootErr != nil && warm {
+			// A broken template must not fail creates: drop it, boot from the image.
+			d.log.Warn("cloudhypervisor: warm start failed, booting from the image", "sandbox", id, "err", bootErr)
+			d.dropWarm(liveID)
+			isLive, warm = false, false
+			if err := d.prepareDisk(ctx, id, runtime.Source{Image: image}, size.DiskGB); err != nil {
+				bootErr = err
+			} else {
+				bootErr = d.bootPrepared(ctx, v, spec.AgentToken)
+			}
 		}
 	} else {
 		bootErr = d.bootPrepared(ctx, v, spec.AgentToken)
@@ -320,8 +354,13 @@ func (d *Driver) Start(ctx context.Context, spec runtime.MachineSpec) (*runtime.
 		_ = v.save()
 		return nil, err
 	}
+	if isLive {
+		d.log.Info("cloudhypervisor: started from capture", "sandbox", id, "warm", warm, "disk", tDisk.Round(time.Millisecond),
+			"net", tNet.Round(time.Millisecond), "total", time.Since(tStart).Round(time.Millisecond))
+	}
 	m := d.machine(ctx, v)
-	m.Live = isLive
+	m.Live = isLive && !warm
+	m.Warm = warm
 	return m, nil
 }
 

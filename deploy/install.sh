@@ -177,6 +177,17 @@ UPLINK="$(ip -j route show default | jq -r '.[0].dev')"
 echo "net.ipv6.conf.$UPLINK.accept_ra = 2" >>/etc/sysctl.d/90-ship.conf
 sysctl -q --system
 
+# ---------------------------------------------------------------- live captures
+# Warm templates and live forks keep guest memory here. tmpfs with huge pages: copies map
+# it copy-on-write, and 2 MB pages make their first touches about 30% cheaper.
+log "live capture tmpfs"
+mkdir -p /var/lib/ship/live
+if ! grep -q " /var/lib/ship/live " /etc/fstab; then
+  LIVE_GB=$(( $(awk '/MemTotal/{print $2}' /proc/meminfo) / 1024 / 1024 / 3 ))
+  echo "ship-live /var/lib/ship/live tmpfs huge=always,size=${LIVE_GB}g,mode=0700 0 0" >>/etc/fstab
+fi
+mountpoint -q /var/lib/ship/live || mount /var/lib/ship/live
+
 # ---------------------------------------------------------------- firewall baseline
 if [ "$FIREWALL" = 1 ]; then
   log "host firewall (nftables)"
