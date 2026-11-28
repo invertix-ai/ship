@@ -123,7 +123,7 @@ Or in one command: `ship run --push . --timeout 1800 -- make test`.
 | `ship ssh [id] [-- cmd]` | System ssh through the API tunnel. Accepts `-L`, `-R`, `-D`, `-o`, `-t`, `-T`, `-A`. Resumes a stopped sandbox first. |
 | `ship ssh-config [id]` | Prints a `Host ship-<id>` block for `~/.ssh/config` (VS Code, Cursor, scp, rsync). `--alias`. |
 | `ship host [id] <port>` | URL for a port. `--public`, `--localhost`, `--title`, `--protocol tcp\|udp`, `--list`, `--hide <port>`. |
-| `ship desktop [id]` | Desktop URL (Selkies H.264 stream by default; `--stream vnc` for noVNC). `--open`, `--browser-only`, `--public`, `--vnc`, `--view-only`, `--width`, `--height`, `--stream`. |
+| `ship desktop [id]` | Desktop URL (Selkies H.264 stream by default; `--stream vnc` for noVNC). `--open`, `--browser-only`, `--public`, `--vnc`, `--view-only`, `--width`, `--height`, `--stream`, `--resize`. |
 | `ship forward [id] --remote <port>` | Local listener tunneled to a sandbox port. `--local`, `--bind`. |
 | `ship network get [id]` | |
 | `ship network set [id] [open\|deny\|allow\|environment]` | `--allow`, `--inbound`, `--allow-from`, `--add-allow-from`, `--wait`, `--timeout`. |

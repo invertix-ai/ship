@@ -27,7 +27,7 @@ type desktopState struct {
 	started bool
 	mode    string
 	w, h    int
-	frames  string                 // frame-ancestors the streamer was started with
+	streamK string                 // streamer settings it was started with (frame-ancestors, resize)
 	tokens  *agentapi.StreamTokens // Selkies session tokens in use
 	direct  []*exec.Cmd            // processes we started ourselves (no systemd units)
 	browser *exec.Cmd
@@ -120,7 +120,7 @@ func (s *Server) startDesktop(req agentapi.DesktopStartRequest) (agentapi.Deskto
 	}
 	changed := d.started && (d.w != wd || d.h != ht || d.mode != mode)
 	envFile := fmt.Sprintf("SHIP_DESKTOP_WIDTH=%d\nSHIP_DESKTOP_HEIGHT=%d\nSHIP_DESKTOP_MODE=%s\nSHIP_CHROME_PROFILE=%s\nSHIP_DESKTOP_VIEW_ONLY=%t\nDISPLAY=%s\n",
-		wd, ht, mode, envFileQuote(profile), req.ViewOnly, Display) + streamEnv(req.FrameAncestors)
+		wd, ht, mode, envFileQuote(profile), req.ViewOnly, Display) + streamEnv(req.FrameAncestors, req.Resize)
 	if err := writeFileAtomic(filepath.Join(s.cfg.EtcShipDir, "desktop.env"), []byte(envFile), 0o644); err != nil {
 		return fail(err)
 	}
@@ -135,8 +135,9 @@ func (s *Server) startDesktop(req agentapi.DesktopStartRequest) (agentapi.Deskto
 			return fail(errf(http.StatusInternalServerError, "desktop_failed", "stream tokens: %v", err))
 		}
 	}
-	// The streamer reads frame-ancestors at start only.
-	restartStream := d.started && d.frames != req.FrameAncestors
+	// The streamer reads its settings at start only.
+	streamK := fmt.Sprintf("%s|%t", req.FrameAncestors, req.Resize)
+	restartStream := d.started && d.streamK != streamK
 	useUnits := unitExists(desktopUnits[0])
 	if useUnits {
 		units := desktopUnits
@@ -183,7 +184,7 @@ func (s *Server) startDesktop(req agentapi.DesktopStartRequest) (agentapi.Deskto
 		// The page the caller opens is the stream; "ready" follows it.
 		info.Ready = info.StreamReady
 	}
-	d.started, d.w, d.h, d.mode, d.frames = true, wd, ht, mode, req.FrameAncestors
+	d.started, d.w, d.h, d.mode, d.streamK = true, wd, ht, mode, streamK
 	return info, nil
 }
 

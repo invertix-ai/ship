@@ -100,6 +100,12 @@ func TestDesktopStreamVNC(t *testing.T) {
 	if p := hostedPorts(t, e, id); len(p) != 1 || p[core.NoVNCPort] != "desktop" {
 		t.Fatalf("hosted ports %v", p)
 	}
+	if _, err := e.Core.DesktopStream(ctx, e.Admin, id, api.DesktopStreamRequest{Resize: true}); err != nil {
+		t.Fatal(err)
+	}
+	if reqs := e.Driver.Agent(id).Desktops; !reqs[len(reqs)-1].Resize || reqs[0].Resize {
+		t.Fatal("resize not passed to the agent")
+	}
 	if _, err := e.Core.DesktopStream(ctx, e.Admin, id, api.DesktopStreamRequest{Stream: "rdp"}); err == nil {
 		t.Fatal("unknown stream accepted")
 	}

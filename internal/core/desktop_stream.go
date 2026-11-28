@@ -98,7 +98,7 @@ func (c *Core) DesktopStream(ctx context.Context, p *Principal, ref string, req 
 	}
 	tokens := c.StreamTokens(sb)
 	info, err := cl.DesktopStartStream(ctx, agentapi.DesktopStartRequest{DesktopRequest: req.DesktopRequest, Stream: want,
-		StreamTokens: &tokens, FrameAncestors: c.dashboardOrigin()})
+		StreamTokens: &tokens, FrameAncestors: c.dashboardOrigin(), Resize: req.Resize})
 	if err != nil {
 		return nil, AgentError(err)
 	}

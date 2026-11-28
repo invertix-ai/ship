@@ -8,7 +8,7 @@ returns a URL that opens it in a normal browser tab. No client install is needed
 
 | Stream | Port in the sandbox | What it is |
 | - | - | - |
-| `selkies` (default) | 6100 | [Selkies](https://github.com/selkies-project/selkies) 2.2: H.264 encoded by x264, sent over one WebSocket, decoded by the browser. 1920x1080 at up to 60 fps. The pointer is drawn by the browser, so it moves without a round trip. Keyboard, mouse, scroll, clipboard, desktop audio (Opus), and the desktop resized to the browser window. |
+| `selkies` (default) | 6100 | [Selkies](https://github.com/selkies-project/selkies) 2.2: H.264 encoded by x264, sent over one WebSocket, decoded by the browser. 1920x1080 at up to 60 fps. The pointer is drawn by the browser, so it moves without a round trip. Keyboard, mouse, scroll, clipboard, desktop audio (Opus). The desktop keeps a fixed size (1920x1080 by default, `--width`/`--height`) and the page scales it to the window; `--resize` (`"resize": true`) makes the desktop follow the browser window instead. |
 | `vnc` (fallback) | 6080 | noVNC (x11vnc + websockify). Always runs next to Selkies. |
 
 Pick one with `ship desktop <id> --stream vnc`, `{"stream":"vnc"}` in the request body, or
@@ -35,8 +35,12 @@ A stream URL carries two tokens:
 
 Selkies runs with software x264 (sandboxes have no GPU), CRF 25, threaded encoding, and
 codes changed regions only, with a sharper paint-over once the screen is still. With no
-viewer connected it captures nothing. The browser sends its window size in CSS pixels
-(`--use-css-scaling`), so a HiDPI laptop does not multiply the pixels to encode.
+viewer connected it captures nothing. With `--resize` the browser sends its window size in
+CSS pixels (`--use-css-scaling`), so a HiDPI laptop does not multiply the pixels to encode.
+The fixed size is the default because agents rely on stable screen coordinates and
+because a hidden tab or collapsed frame reports a 0x0 window, which would otherwise
+shrink everyone's desktop to 1024x768. X key auto-repeat is off in the session: Selkies
+repeats held keys itself, so a key-up delayed by the network cannot turn into a burst.
 
 Measured on a default sandbox (4 vCPU, nested VM on an EC2 host in us-west-2), headless
 client on a laptop about 30 ms away, desktop at 1920x1080:

@@ -21,6 +21,10 @@ const (
 type DesktopStreamRequest struct {
 	DesktopRequest
 	Stream string `json:"stream,omitempty"` // selkies (default) | vnc
+	// Resize lets the Selkies page resize the desktop to the browser window. Off by
+	// default: the desktop keeps its size (1920x1080 unless width/height say otherwise),
+	// which keeps screenshot coordinates stable for agents, and the page scales it.
+	Resize bool `json:"resize,omitempty"`
 }
 
 // DesktopStreamResponse is DesktopResponse plus the stream details. DesktopURL opens

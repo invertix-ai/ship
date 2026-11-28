@@ -49,8 +49,13 @@ func randomHex(n int) string {
 }
 
 // streamEnv is the stream part of /etc/ship/desktop.env.
-func streamEnv(ancestors string) string {
+func streamEnv(ancestors string, resize bool) string {
+	r := "0"
+	if resize {
+		r = "1"
+	}
 	return "SHIP_STREAM_PORT=" + strconv.Itoa(agentapi.StreamPort) + "\n" +
+		"SHIP_STREAM_RESIZE=" + r + "\n" +
 		"SHIP_STREAM_FPS=" + strconv.Itoa(streamFPS) + "\n" +
 		"SHIP_STREAM_ANCESTORS=" + envFileQuote(sanitizeAncestors(ancestors)) + "\n" +
 		"SHIP_STREAM_AUDIO=1\n"

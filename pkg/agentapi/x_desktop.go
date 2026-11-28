@@ -25,6 +25,8 @@ type DesktopStartRequest struct {
 	// FrameAncestors lists origins (comma separated) allowed to embed the stream client
 	// in a frame, such as the dashboard's.
 	FrameAncestors string `json:"frameAncestors,omitempty"`
+	// Resize lets the browser resize the desktop to its window (see api.DesktopStreamRequest).
+	Resize bool `json:"resize,omitempty"`
 }
 
 // StreamTokens are the session tokens Selkies accepts (?token=): Control drives the

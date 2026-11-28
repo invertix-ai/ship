@@ -45,8 +45,11 @@ func TestTokenTableRoles(t *testing.T) {
 }
 
 func TestStreamEnv(t *testing.T) {
-	env := streamEnv("https://api.test")
-	for _, want := range []string{"SHIP_STREAM_PORT=6100\n", "SHIP_STREAM_FPS=60\n", `SHIP_STREAM_ANCESTORS="https://api.test"`, "SHIP_STREAM_AUDIO=1\n"} {
+	env := streamEnv("https://api.test", false)
+	if !strings.Contains(streamEnv("", true), "SHIP_STREAM_RESIZE=1\n") {
+		t.Error("resize not set")
+	}
+	for _, want := range []string{"SHIP_STREAM_PORT=6100\n", "SHIP_STREAM_RESIZE=0\n", "SHIP_STREAM_FPS=60\n", `SHIP_STREAM_ANCESTORS="https://api.test"`, "SHIP_STREAM_AUDIO=1\n"} {
 		if !strings.Contains(env, want) {
 			t.Errorf("env %q lacks %q", env, want)
 		}

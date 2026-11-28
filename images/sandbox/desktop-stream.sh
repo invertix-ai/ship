@@ -14,6 +14,7 @@
 #   SHIP_STREAM_FPS        max frame rate (default 60)
 #   SHIP_STREAM_ANCESTORS  origins allowed to embed the client in a frame (the dashboard)
 #   SHIP_STREAM_AUDIO      1 = stream desktop audio (needs the session's PulseAudio)
+#   SHIP_STREAM_RESIZE     1 = the browser resizes the desktop to its window (default 0)
 set -u
 export DISPLAY=:1
 PORT="${SHIP_STREAM_PORT:-6100}"
@@ -52,9 +53,8 @@ ARGS=(
   --framerate="$FPS,8-$FPS"
   --rate-control-mode=crf
   --video-crf=25
-  # The browser sizes the desktop to its window (in CSS pixels, so a HiDPI laptop does
-  # not quadruple the pixels to encode); the desktop stays at 96 DPI.
-  --enable-resize=true
+  # Window sizes are taken in CSS pixels (a HiDPI laptop does not quadruple the pixels
+  # to encode); the desktop stays at 96 DPI.
   --use-css-scaling=true
   --scaling-dpi=96
   # The pointer is drawn by the browser (CSS cursor), so it moves with no round trip.
@@ -77,6 +77,14 @@ ARGS=(
   --ui-sidebar-show-webcam=false
   --ui-sidebar-show-sharing=false
 )
+# By default the desktop keeps its size (stable coordinates for agents, and a hidden tab
+# reporting a 0x0 window cannot shrink it) and the page scales the picture to fit.
+# SHIP_STREAM_RESIZE=1 lets the browser resize the desktop to its window instead.
+if [ "${SHIP_STREAM_RESIZE:-0}" = 1 ]; then
+  ARGS+=(--enable-resize=true)
+else
+  ARGS+=(--enable-resize=false --manual-width="${SHIP_DESKTOP_WIDTH:-1920}" --manual-height="${SHIP_DESKTOP_HEIGHT:-1080}")
+fi
 if [ -n "${SHIP_STREAM_ANCESTORS:-}" ]; then
   ARGS+=(--frame-ancestors="'self',${SHIP_STREAM_ANCESTORS}")
 fi

@@ -90,14 +90,16 @@ func (a *App) cmdDesktop() *cobra.Command {
 	var open, browserOnly, public, vnc, viewOnly bool
 	var width, height int
 	var stream string
+	var resize bool
 	cmd := &cobra.Command{
 		Use:   "desktop [id]",
 		Short: "Start the desktop and print its URL",
 		Long: `Start the desktop and print its URL.
 
 The default stream is Selkies: H.264 video over a WebSocket on the sandbox's HTTPS URL,
-with the pointer drawn by your browser, clipboard, audio, and the desktop resized to
-your window. --stream vnc opens the older noVNC page instead (it always runs as a
+with the pointer drawn by your browser, clipboard and audio. The desktop keeps its size
+(1920x1080 by default) and the page scales it to your window; --resize makes the desktop
+follow your window instead. --stream vnc opens the older noVNC page instead (it always runs as a
 fallback; its URL is "novncUrl" in --json output).`,
 		Example: example("ship desktop sb_f7k2q9hd", "ship desktop sb_f7k2q9hd --open",
 			"ship desktop sb_f7k2q9hd --view-only", "ship desktop sb_f7k2q9hd --stream vnc",
@@ -111,7 +113,7 @@ fallback; its URL is "novncUrl" in --json output).`,
 			if err != nil {
 				return err
 			}
-			d, err := c.DesktopStream(cmd.Context(), id, &api.DesktopStreamRequest{Stream: stream,
+			d, err := c.DesktopStream(cmd.Context(), id, &api.DesktopStreamRequest{Stream: stream, Resize: resize,
 				DesktopRequest: api.DesktopRequest{BrowserOnly: browserOnly, PublicAccess: public, Width: width, Height: height, ViewOnly: viewOnly}}, vnc)
 			if err != nil {
 				return err
@@ -138,6 +140,7 @@ fallback; its URL is "novncUrl" in --json output).`,
 	f.BoolVar(&vnc, "vnc", false, "also return a websocket URL for your own noVNC client")
 	f.BoolVar(&viewOnly, "view-only", false, "watch without input (a link safe to share)")
 	f.StringVar(&stream, "stream", "", `stream: "selkies" (default, H.264) or "vnc" (noVNC)`)
+	f.BoolVar(&resize, "resize", false, "let the browser resize the desktop to its window (default: fixed size, scaled to fit)")
 	f.IntVar(&width, "width", 0, "screen width")
 	f.IntVar(&height, "height", 0, "screen height")
 	return cmd

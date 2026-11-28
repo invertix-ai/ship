@@ -112,7 +112,8 @@ WantedBy=multi-user.target
   starts Xvfb `:1`, an xfce4 or openbox session, x11vnc on 5901, websockify/noVNC on 6080 and
   `desktop-stream.sh` directly. The default size is 1920x1080. The low-latency stream is
   Selkies on 127.0.0.1:6100 (H.264 by x264 over one WebSocket, browser drawn cursor,
-  clipboard, audio from the session's PulseAudio, resize to the browser window). The
+  clipboard, audio from the session's PulseAudio; fixed size by default, `resize` lets
+  the browser resize the desktop). The
   request (`agentapi.DesktopStartRequest`) carries the Selkies session tokens (control and
   view-only roles), which the agent writes to `/etc/ship/stream-tokens.json` (Selkies
   reloads it on change), and the dashboard origin for `frame-ancestors`. The reply
