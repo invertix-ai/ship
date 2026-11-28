@@ -260,10 +260,19 @@ in_root apt-get clean >/dev/null 2>&1 || true
 rm -rf "$MNT/tmp/ship-provision" "$MNT"/var/lib/apt/lists/* "$MNT"/var/log/*.log
 fstrim -v "$MNT" >/dev/null 2>&1 || true
 
-for m in dev/pts dev proc sys run boot/efi boot; do
-  mountpoint -q "$MNT/$m" && umount "$MNT/$m"
+# Package scripts can leave daemons running in the chroot (and mount cgroups under
+# /sys); stop them, then unmount recursively, lazily as a last resort.
+for p in /proc/[0-9]*; do
+  [ "$(readlink "$p/root" 2>/dev/null)" = "$MNT" ] && kill -9 "${p#/proc/}" 2>/dev/null || true
 done
-umount "$MNT"
+sleep 1
+for m in dev/pts dev proc sys run boot/efi boot; do
+  if mountpoint -q "$MNT/$m"; then
+    umount -R "$MNT/$m" 2>/dev/null || umount -R -l "$MNT/$m"
+  fi
+done
+sync
+umount -R "$MNT" 2>/dev/null || { sleep 2; umount -R "$MNT"; }
 losetup -d "$LOOP"
 LOOP=""
 
