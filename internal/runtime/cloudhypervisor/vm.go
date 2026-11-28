@@ -129,6 +129,11 @@ func buildArgs(c Config, v *vm, disk string, blockDev, nested bool) []string {
 
 // launch starts the hypervisor and waits until its API answers.
 func (d *Driver) launch(ctx context.Context, v *vm, disk string, blockDev bool) error {
+	return d.launchArgs(ctx, v, buildArgs(d.cfg, v, disk, blockDev, d.nested))
+}
+
+// launchArgs starts the hypervisor with args and waits until its API answers.
+func (d *Driver) launchArgs(ctx context.Context, v *vm, args []string) error {
 	for _, f := range []string{"api.sock", "vsock.sock"} {
 		os.Remove(v.path(f))
 	}
@@ -137,7 +142,7 @@ func (d *Driver) launch(ctx context.Context, v *vm, disk string, blockDev bool) 
 		return err
 	}
 	_ = os.Truncate(v.path("serial.log"), 0)
-	cmd := exec.Command(d.cfg.Binary, buildArgs(d.cfg, v, disk, blockDev, d.nested)...)
+	cmd := exec.Command(d.cfg.Binary, args...)
 	cmd.Dir = v.dir
 	cmd.Stdout, cmd.Stderr = logf, logf
 	// Own process group: signals to shipd (Ctrl-C, systemd stop with KillMode=process)

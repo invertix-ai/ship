@@ -1,6 +1,7 @@
 package cloudhypervisor
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -31,9 +32,24 @@ func newCHAPI(sock string) *chAPI {
 }
 
 func (a *chAPI) do(ctx context.Context, method, endpoint string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, method, "http://localhost/api/v1/"+endpoint, nil)
+	return a.doBody(ctx, method, endpoint, nil, out)
+}
+
+func (a *chAPI) doBody(ctx context.Context, method, endpoint string, in, out any) error {
+	var reqBody io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		reqBody = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, "http://localhost/api/v1/"+endpoint, reqBody)
 	if err != nil {
 		return err
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := a.client.Do(req)
 	if err != nil {
@@ -72,3 +88,8 @@ func (a *chAPI) pause(ctx context.Context) error {
 func (a *chAPI) resume(ctx context.Context) error      { return a.put(ctx, "vm.resume") }
 func (a *chAPI) powerButton(ctx context.Context) error { return a.put(ctx, "vm.power-button") }
 func (a *chAPI) vmmShutdown(ctx context.Context) error { return a.put(ctx, "vmm.shutdown") }
+
+// snapshot writes memory, device state and config of a paused VM to dir.
+func (a *chAPI) snapshot(ctx context.Context, dir string) error {
+	return a.doBody(ctx, http.MethodPut, "vm.snapshot", map[string]string{"destination_url": "file://" + dir}, nil)
+}

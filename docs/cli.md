@@ -100,7 +100,7 @@ Or in one command: `ship run --push . --timeout 1800 -- make test`.
 | `ship extend [id]` | `--hours`, `--minutes`, `--ttl`, `--no-auto-stop`. Default: one hour from now. |
 | `ship stop [id...]` | `--wait`, `--force`, `--status <stop-id>`. The disk is kept. |
 | `ship resume [id]` | `--type`, `-e`, `--environment`, `--no-env`, `--ttl`, `--no-auto-stop`, `--fail-fast`, `--no-wait`. |
-| `ship fork [id]` | `--count`, `--type`, `--name`, `--label`, `-e`, `--environment`, `--no-env`, `--ttl`, `--no-auto-stop`, `--fail-fast`, network flags, `--no-wait`. Same JSON Lines as `new`. |
+| `ship fork [id]` | `--cold` (disk only; default copies memory of a running source), `--count`, `--type`, `--name`, `--label`, `-e`, `--environment`, `--no-env`, `--ttl`, `--no-auto-stop`, `--fail-fast`, network flags, `--no-wait`. Same JSON Lines as `new`. |
 | `ship delete <id...>` | `--yes` (required without a terminal). |
 | `ship recover [id]` | Restart the machine of a degraded or failed sandbox from its disk. |
 | `ship share [id]` / `ship unshare [id]` | Org visibility. |

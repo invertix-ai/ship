@@ -217,7 +217,7 @@ func (c *Core) boot(ctx context.Context, id string, mode bootMode, src runtime.S
 	c.mu.Lock()
 	delete(c.health, id)
 	c.mu.Unlock()
-	data := map[string]any{"mode": mode.String(), "node": sb.Node, "memoryKept": resumedWarm && mode == bootResume}
+	data := map[string]any{"mode": mode.String(), "node": sb.Node, "memoryKept": (resumedWarm && mode == bootResume) || m.Live}
 	if mode == bootResume {
 		c.lifecycle(ctx, sb, "sandbox.resumed", data)
 	}
@@ -598,8 +598,21 @@ func (c *Core) Fork(ctx context.Context, p *Principal, ref string, req api.ForkR
 	if req.FailFast && !c.sched.HasCapacity(ctx, c.size(typ), src.Node) {
 		return nil, NoCapacity("no machine with room for a %s sandbox is ready; retry later", typ)
 	}
-	snap, err := c.forkSnapshot(ctx, src)
+	var live *runtime.LiveImage
+	var liveDrv runtime.LiveForker
+	if !req.Cold && typ == src.Type && src.State.Live() {
+		live, liveDrv = c.captureLive(ctx, src)
+	}
+	var snap *store.Snapshot
+	if live != nil {
+		snap, err = c.recordSnapshot(ctx, src, live.Snapshot)
+	} else {
+		snap, err = c.forkSnapshot(ctx, src)
+	}
 	if err != nil {
+		if live != nil {
+			_ = liveDrv.ReleaseLive(context.WithoutCancel(ctx), *live)
+		}
 		return nil, err
 	}
 	var env *store.Environment
@@ -664,19 +677,55 @@ func (c *Core) Fork(ctx context.Context, p *Principal, ref string, req api.ForkR
 		}
 		_ = c.st.RecordStart(ctx, p.OrgID(), c.now())
 		out = append(out, sb)
-		c.startBoot(sb, bootFresh, runtime.Source{Snapshot: snap.Ref})
+		bs := runtime.Source{Snapshot: snap.Ref}
+		if live != nil {
+			bs.Live = live.ID
+		}
+		c.startBoot(sb, bootFresh, bs)
 	}
 	ids := make([]string, len(out))
 	for i, sb := range out {
 		ids[i] = sb.ID
 	}
-	_, _ = c.Emit(ctx, src.ID, api.Event{Type: "sandbox.forked", Data: map[string]any{"forks": ids, "snapshotId": snap.ID}})
+	if live != nil {
+		img := *live
+		c.bg(func(bctx context.Context) {
+			for _, id := range ids {
+				c.waitBoot(bctx, id)
+			}
+			if err := liveDrv.ReleaseLive(bctx, img); err != nil {
+				c.log.Warn("release live capture", "image", img.ID, "err", err)
+			}
+		})
+	}
+	_, _ = c.Emit(ctx, src.ID, api.Event{Type: "sandbox.forked", Data: map[string]any{"forks": ids, "snapshotId": snap.ID, "live": live != nil}})
 	if wait {
 		for i, sb := range out {
 			out[i] = c.waitBoot(ctx, sb.ID)
 		}
 	}
 	return out, nil
+}
+
+// captureLive captures memory and disk of a running source for a live fork. It returns
+// nil when the runtime cannot (the caller then forks from a disk snapshot).
+func (c *Core) captureLive(ctx context.Context, src *store.Sandbox) (*runtime.LiveImage, runtime.LiveForker) {
+	unlock := c.ops.Lock(src.ID)
+	defer unlock()
+	d, err := c.driverFor(src)
+	if err != nil {
+		return nil, nil
+	}
+	lf, ok := d.(runtime.LiveForker)
+	if !ok {
+		return nil, nil
+	}
+	img, err := lf.CaptureLive(ctx, src.ID)
+	if err != nil {
+		c.log.Warn("live fork capture failed; forking from disk", "sandbox", src.ID, "err", err)
+		return nil, nil
+	}
+	return &img, lf
 }
 
 // forkSnapshot returns the snapshot a fork starts from: a fresh one when the source is

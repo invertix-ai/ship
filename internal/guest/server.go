@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/VishiATChoudhary/ship/pkg/agentapi"
@@ -33,6 +34,9 @@ type Server struct {
 
 	desktop *desktopState
 	metrics *cpuSampler
+
+	// newToken is set by /v1/reidentify and wins over cfg.Token and TokenPath.
+	newToken atomic.Pointer[string]
 }
 
 // New loads persisted state (config, history) and marks commands from a previous agent
@@ -74,6 +78,9 @@ func New(cfg Config, log *slog.Logger) (*Server, error) {
 }
 
 func (s *Server) token() string {
+	if t := s.newToken.Load(); t != nil {
+		return *t
+	}
 	if s.cfg.Token != "" {
 		return s.cfg.Token
 	}
@@ -89,6 +96,7 @@ func (s *Server) Handler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /v1/health", s.handleHealth)
 	m.HandleFunc("POST /v1/configure", s.handleConfigure)
+	m.HandleFunc("POST /v1/reidentify", s.handleReidentify)
 	m.HandleFunc("POST /v1/exec", s.handleExec)
 	m.HandleFunc("GET /v1/processes/{pid}", s.handleProcStatus)
 	m.HandleFunc("GET /v1/processes/{pid}/stream", s.handleProcStream)

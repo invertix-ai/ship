@@ -1,8 +1,18 @@
 # Status: what is verified
 
-Last updated 2026-11-27.
+Last updated 2026-11-28.
 
 ## Verified on real machines
+
+* **Live fork on EC2** (m8i.2xlarge, nested KVM, Cloud Hypervisor v55.0, full image): forking a
+  running sandbox pauses it for about 2 s and the fork is ready in about 3.7 s end to end. The
+  fork keeps running processes (a counter loop kept counting), RAM-only files in `/dev/shm`
+  and the running desktop session (Xvfb, XFCE, Selkies); it gets its own hostname, sandbox id,
+  IPv4, machine-id, SSH host keys and kernel random state, the clock is correct and outbound
+  network works. Its own resident memory was 239 MB (the rest is shared copy-on-write with
+  the capture). A guest with an older agent falls back to a normal boot from the same disk.
+  KSM, the balloon with free page reporting and `cpuOvercommit: 2` are on: 3 GB freed in a
+  guest returned to the host within 30 s.
 
 * **Cloud Hypervisor driver** (Lima Ubuntu 24.04 arm64 VM with nested KVM, Cloud Hypervisor
   v55.0, ZFS file-backed pool, minimal base image): the full driver conformance suite (start,

@@ -268,6 +268,20 @@ func (d *Driver) Start(ctx context.Context, spec runtime.MachineSpec) (*runtime.
 		return nil, runtime.ErrNoCapacity
 	}
 
+	// Live fork: the capture fixes the machine size; without it (released, other node),
+	// boot normally from its disk snapshot.
+	live, isLive, liveID := liveMeta{}, false, spec.Source.Live
+	if liveID != "" {
+		live, isLive = d.readLive(liveID)
+		if isLive && (live.Size.VCPU != size.VCPU || live.Size.MemoryMB != size.MemoryMB) {
+			isLive = false
+		}
+		if !isLive {
+			d.log.Warn("cloudhypervisor: live image unusable, booting from its disk", "sandbox", id, "image", liveID)
+		}
+		spec.Source = runtime.Source{Snapshot: spec.Source.Snapshot}
+	}
+
 	if err := d.prepareDisk(ctx, id, spec.Source, size.DiskGB); err != nil {
 		return nil, err
 	}
@@ -289,13 +303,26 @@ func (d *Driver) Start(ctx context.Context, spec runtime.MachineSpec) (*runtime.
 	v.st.Lease, v.st.Attached = &lease, true
 	v.st.CID = uint32(3 + lease.Index)
 
-	if err := d.bootPrepared(ctx, v, spec.AgentToken); err != nil {
+	var bootErr error
+	if isLive {
+		bootErr = d.startLive(ctx, v, liveID, live, spec.AgentToken)
+		if errors.Is(bootErr, errLiveUnsupported) {
+			d.log.Warn("cloudhypervisor: guest agent too old for live fork, booting from its disk", "sandbox", id)
+			isLive = false
+			bootErr = d.bootPrepared(ctx, v, spec.AgentToken)
+		}
+	} else {
+		bootErr = d.bootPrepared(ctx, v, spec.AgentToken)
+	}
+	if err := bootErr; err != nil {
 		_ = d.net.Detach(context.Background(), id)
 		v.st.Attached = false
 		_ = v.save()
 		return nil, err
 	}
-	return d.machine(ctx, v), nil
+	m := d.machine(ctx, v)
+	m.Live = isLive
+	return m, nil
 }
 
 // prepareDisk makes the sandbox disk match src.

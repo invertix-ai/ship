@@ -524,12 +524,15 @@ func (a *App) cmdFork() *cobra.Command {
 	var typ, name, envName, ttl string
 	var envs, labels []string
 	var count int
-	var noEnv, noAutoStop, failFast, wait, noWait, noMonitoring bool
+	var noEnv, noAutoStop, failFast, wait, noWait, noMonitoring, cold bool
 	var nf netFlags
 	cmd := &cobra.Command{
 		Use:   "fork [id]",
 		Short: "Copy a sandbox into new ones (disk, and memory state when live)",
-		Long: `Fork a sandbox: each fork starts from the source's disk. The source is never changed.
+		Long: `Fork a sandbox. A running source is forked live: memory, running processes, open
+programs and the desktop are copied too, and the forks are ready in about a second. The
+source pauses for about 2 seconds. A stopped source (or --cold) forks from its disk and
+the forks boot. The source is never changed otherwise.
 With --json it prints the same JSON Lines as ship new (created, then ready). The last fork becomes "current".
 Use forks to run tests in parallel from one prepared sandbox.`,
 		Example: example("ship fork sb_f7k2q9hd", "ship fork sb_f7k2q9hd --count 4 --json",
@@ -541,7 +544,7 @@ Use forks to run tests in parallel from one prepared sandbox.`,
 				return err
 			}
 			ctx := cmd.Context()
-			req := &api.ForkRequest{Type: typ, Name: name, Environment: envName, NoEnv: noEnv, NoAutoStop: noAutoStop, FailFast: failFast, Count: count}
+			req := &api.ForkRequest{Type: typ, Name: name, Environment: envName, NoEnv: noEnv, NoAutoStop: noAutoStop, FailFast: failFast, Count: count, Cold: cold}
 			if req.Env, err = parseKV(envs); err != nil {
 				return err
 			}
@@ -580,7 +583,8 @@ Use forks to run tests in parallel from one prepared sandbox.`,
 	}
 	f := cmd.Flags()
 	f.IntVar(&count, "count", 0, "number of forks")
-	f.StringVar(&typ, "type", "", "machine size of the forks")
+	f.BoolVar(&cold, "cold", false, "copy only the disk and boot (default: copy memory too when the source runs)")
+	f.StringVar(&typ, "type", "", "machine size of the forks (another size forks from the disk)")
 	f.StringVar(&name, "name", "", "display name")
 	f.StringArrayVar(&labels, "label", nil, "label KEY=VALUE (repeatable)")
 	f.StringArrayVarP(&envs, "env", "e", nil, "per-sandbox variable KEY=VALUE")

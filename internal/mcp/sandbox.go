@@ -155,6 +155,7 @@ type ForkIn struct {
 	Name  string `json:"name,omitempty" jsonschema:"name of the fork(s)"`
 	Type  string `json:"type,omitempty" jsonschema:"machine size of the fork(s)"`
 	Wait  *bool  `json:"wait,omitempty" jsonschema:"wait until every fork is ready. Default true"`
+	Cold  bool   `json:"cold,omitempty" jsonschema:"copy only the disk and boot. Default: a running sandbox is copied live, with memory and running programs"`
 }
 
 type DeleteOut struct {
@@ -265,10 +266,10 @@ func (t *tools) addSandboxTools(s *sdk.Server) {
 			return nil, SandboxOut{Sandbox: summarize(sb)}, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "sandbox_fork", Description: "Copy a sandbox (files, installed packages, and state) into one or more new sandboxes. " +
+	sdk.AddTool(s, &sdk.Tool{Name: "sandbox_fork", Description: "Copy a sandbox (files, installed packages, and state; a running sandbox also its memory, running programs and desktop) into one or more new sandboxes. " +
 		"Use it to try alternatives or run test shards in parallel from the same setup. The source is not changed. Waits until the forks are ready by default."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in ForkIn) (*sdk.CallToolResult, SandboxesOut, error) {
-			res, err := t.c.ForkSandbox(ctx, in.ID, &api.ForkRequest{Count: in.Count, Name: in.Name, Type: in.Type})
+			res, err := t.c.ForkSandbox(ctx, in.ID, &api.ForkRequest{Count: in.Count, Name: in.Name, Type: in.Type, Cold: in.Cold})
 			if err != nil {
 				return nil, SandboxesOut{}, toolError(err)
 			}

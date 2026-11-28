@@ -237,3 +237,29 @@ func TestStateRoundTrip(t *testing.T) {
 		t.Error("own pid counted as hypervisor")
 	}
 }
+
+func TestRewriteLiveConfig(t *testing.T) {
+	raw := []byte(`{"memory":{"size":8589934592,"mergeable":true},
+	"disks":[{"id":"_disk0","path":"/dev/zvol/tank/ship/sb/sb_a","direct":true},{"id":"_disk1","path":"/var/lib/ship/vms/sb_a/config.img","readonly":true}],
+	"net":[{"id":"_net2","tap":"ship1","mac":"02:53:48:00:00:01"}],
+	"serial":{"mode":"File","file":"/var/lib/ship/vms/sb_a/serial.log"},
+	"vsock":{"id":"_vsock3","cid":4,"socket":"/var/lib/ship/vms/sb_a/vsock.sock"},"balloon":{"size":0}}`)
+	out, err := rewriteLiveConfig(raw, liveTargets{Disk: "/dev/zvol/tank/ship/sb/sb_b", ConfigImg: "/v/sb_b/config.img", TAP: "ship7",
+		Serial: "/v/sb_b/serial.log", Vsock: "/v/sb_b/vsock.sock", Direct: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	for _, want := range []string{`"path":"/dev/zvol/tank/ship/sb/sb_b"`, `"path":"/v/sb_b/config.img"`, `"tap":"ship7"`,
+		`"mac":"02:53:48:00:00:01"`, `"file":"/v/sb_b/serial.log"`, `"socket":"/v/sb_b/vsock.sock"`, `"mergeable":false`, `"cid":4`, `"balloon"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %s in %s", want, s)
+		}
+	}
+	if strings.Contains(s, "sb_a") {
+		t.Errorf("source path left: %s", s)
+	}
+	if _, err := rewriteLiveConfig([]byte(`{"disks":[]}`), liveTargets{}); err == nil {
+		t.Error("expected error without disks")
+	}
+}

@@ -7,7 +7,7 @@ Every page is plain Markdown at <server>/docs/<page>.md. Start with the agent pr
 ## Pages
 
 - [Prompt for your coding agent](/docs/agent-prompt.md): Copy this block into Claude Code, Codex, Cursor or any coding agent. It sets the agent up to use Ship on its own. Replace `https://api.ship.example` with your Ship server.
-- [Status: what is verified](/docs/status.md): Last updated 2026-11-27.
+- [Status: what is verified](/docs/status.md): Last updated 2026-11-28.
 - [Ship CLI](/docs/cli.md): `ship` drives Ship sandboxes from a terminal, a script, CI or an AI agent. Every command mirrors a REST call in `pkg/api`, and every command's `--help` has examples.
 - [MCP server](/docs/mcp.md): Ship speaks the [Model Context Protocol](https://modelcontextprotocol.io), so any MCP client (Claude Code, Codex, Cursor, Claude Desktop, your own agent) can create sandboxes, run commands, edit files, expose previews and prompt in-sandbox agents as tools.
 - [SDKs](/docs/sdks.md): Ship has two official SDKs that wrap the REST API (`/api/v1`, described in [api/openapi.yaml](../api/openapi.yaml)):

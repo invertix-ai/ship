@@ -38,6 +38,27 @@ type Size struct {
 type Source struct {
 	Image    string // base image name, e.g. "ubuntu-24.04"
 	Snapshot string // SnapshotRef.ID from this driver
+	// Live is a LiveImage.ID (LiveForker drivers): start from the captured memory of a
+	// running machine instead of booting. Snapshot is then the disk captured with it, and
+	// is used for a normal boot when the live image is gone.
+	Live string
+}
+
+// LiveImage is the memory, device state and disk of a running machine captured at one
+// instant (LiveForker).
+type LiveImage struct {
+	ID       string
+	Snapshot SnapshotRef // the disk at the same instant
+}
+
+// LiveForker is implemented by drivers that can copy a running machine with its memory
+// (live fork). Start with Source.Live restores a copy and gives it the identity of the new
+// spec (token, hostname, addresses) through the guest agent before returning.
+type LiveForker interface {
+	// CaptureLive pauses the machine briefly, captures memory and disk, and resumes it.
+	CaptureLive(ctx context.Context, sandboxID string) (LiveImage, error)
+	// ReleaseLive frees a capture once the copies started (they keep running).
+	ReleaseLive(ctx context.Context, img LiveImage) error
 }
 
 type MachineSpec struct {
@@ -61,6 +82,8 @@ type Machine struct {
 	Size        Size
 	// DiskReused is true when Start reused the sandbox's existing disk (fast resume).
 	DiskReused bool
+	// Live is true when Start restored the memory of a live capture (Source.Live).
+	Live bool
 }
 
 type SnapshotRef struct {

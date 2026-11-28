@@ -62,6 +62,10 @@ type Config struct {
 	MemoryOvercommit float64 `yaml:"memoryOvercommit"` // guest MB per host MB (default 1.0)
 	MaxMachines      int     `yaml:"maxMachines"`      // 0 = limited by the address pool
 
+	// LiveDir holds live fork captures (memory of running VMs) until the copies started
+	// (default /dev/shm/ship-live; tmpfs keeps the source pause short).
+	LiveDir string `yaml:"liveDir"`
+
 	// DisableKSM turns off mergeable guest memory (on by default: identical pages of guests
 	// booted from the same image are shared by the host's KSM, which the driver enables).
 	DisableKSM bool `yaml:"disableKSM"`
@@ -116,6 +120,9 @@ func (c *Config) defaults() {
 	}
 	if c.MemoryOvercommit == 0 {
 		c.MemoryOvercommit = 1
+	}
+	if c.LiveDir == "" {
+		c.LiveDir = "/dev/shm/ship-live"
 	}
 	if c.ShutdownTimeoutSeconds == 0 {
 		c.ShutdownTimeoutSeconds = 20

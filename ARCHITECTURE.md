@@ -59,7 +59,12 @@ goes through the guest agent. Drivers only provide a way to dial the agent
 * **cloudhypervisor** (production, Linux + /dev/kvm). One Cloud Hypervisor process per
   sandbox, booting the Ubuntu image with EFI firmware. Disk = ZFS zvol cloned from the base
   image (or reflink raw file on XFS/Btrfs). Snapshot every minute (`zfs snapshot`, crash
-  consistent) and at stop (after guest `sync` + `vm.pause`). Fork = `zfs clone`. Stop keeps
+  consistent) and at stop (after guest `sync` + `vm.pause`). Fork of a running sandbox is
+  live: `vm.pause`, `vm.snapshot` of memory to tmpfs, `zfs snapshot`, `vm.resume` (about 2 s
+  pause for 8 GB), then each copy is a `zfs clone` restored with
+  `memory_restore_mode=copyonwrite` (copies share unwritten pages) and re-identified through
+  the agent (`/v1/reidentify`: token, hostname, address, machine-id, SSH host keys, clock,
+  kernel RNG reseed). A stopped sandbox (or `--cold`) forks with `zfs clone` and boots. Stop keeps
   the paused VM for 10 minutes so a quick resume keeps memory and processes. Networking:
   one TAP per VM with a /30, NAT out, per-sandbox nftables chains, DNS allow-list proxy,
   optional public IPv6 from the host /64. Nested virtualization is passed through.

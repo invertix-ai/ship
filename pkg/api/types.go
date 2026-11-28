@@ -222,6 +222,10 @@ type ForkRequest struct {
 	TTLSeconds  *int                  `json:"ttlSeconds,omitempty"`
 	NoAutoStop  bool                  `json:"noAutoStop,omitempty"`
 	Count       int                   `json:"count,omitempty"`
+	// Cold forks boot from a disk snapshot even when the source runs. By default a running
+	// source is forked live where the runtime supports it: memory, processes and open
+	// programs are copied too.
+	Cold bool `json:"cold,omitempty"`
 }
 
 type Operation struct {

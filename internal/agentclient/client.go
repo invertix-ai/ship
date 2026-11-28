@@ -181,6 +181,12 @@ func (c *Client) Configure(ctx context.Context, cfg agentapi.Config) (*agentapi.
 	return send[agentapi.ConfigureResult](c, ctx, http.MethodPost, "/v1/configure", cfg)
 }
 
+// Reidentify gives a guest restored from another machine's memory its own identity. The
+// client must use the token of the machine it was copied from.
+func (c *Client) Reidentify(ctx context.Context, req agentapi.ReidentifyRequest) (*agentapi.ReidentifyResult, error) {
+	return send[agentapi.ReidentifyResult](c, ctx, http.MethodPost, "/v1/reidentify", req)
+}
+
 // ---------- exec, processes ----------
 
 // Exec runs a command synchronously.
