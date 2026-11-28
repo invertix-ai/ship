@@ -15,7 +15,7 @@ func get(t *testing.T, target string) *httptest.ResponseRecorder {
 }
 
 func TestIndexServedForSPARoutes(t *testing.T) {
-	for _, target := range []string{"/", "/index.html", "/claim?code=ABCD-1234", "/sandboxes/sb_x", "/api-keys", "/ci", "/ci?state=failed", "/oauth", "/ai"} {
+	for _, target := range []string{"/", "/index.html", "/claim?code=ABCD-1234", "/sandboxes/sb_x", "/api-keys", "/ci", "/ci?state=failed", "/oauth", "/ai", "/playground"} {
 		rec := get(t, target)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", target, rec.Code)

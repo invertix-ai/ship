@@ -191,7 +191,8 @@
     { re: /^\/webhooks$/, view: viewWebhooks, nav: 'webhooks' },
     { re: /^\/ci$/, view: viewCI, nav: 'ci' },
     { re: /^\/oauth$/, view: viewOAuth, nav: 'oauth' },
-    { re: /^\/ai$/, view: viewAI, nav: 'ai' }
+    { re: /^\/ai$/, view: viewAI, nav: 'ai' },
+    { re: /^\/playground$/, view: viewPlayground, nav: 'playground' }
   ];
 
   function go(path, replaceState) {
@@ -1862,6 +1863,398 @@
     rebuild();
     loadConversations();
     return { el: el, onEvent: onEvent, cleanup: function () { clearTimeout(convTimer); } };
+  }
+
+  // ---------- Playground ----------
+  //
+  // One page to drive sandboxes: a fleet list (left), one chat (center) where plain text goes
+  // to the integrated agent of the selected sandbox and slash commands manage sandboxes, and a
+  // side panel (right) with the live desktop, a terminal and copy-paste integration snippets.
+
+  var PG_HELP = [
+    ['/new [type] [name]', 'create a sandbox and use it (types: small, default, large, xlarge)'],
+    ['/fork [count] [--cold]', 'copy the current sandbox; a running one is copied live with its memory'],
+    ['/use <id or name>', 'switch the chat to another sandbox'],
+    ['$ <command>  or  /exec <command>', 'run a shell command in the sandbox'],
+    ['/desktop', 'open the live desktop on the right'],
+    ['/terminal', 'open a terminal on the right'],
+    ['/stop  /resume  /delete', 'lifecycle of the current sandbox'],
+    ['/new-chat', 'start a new agent conversation'],
+    ['/clear', 'clear this transcript'],
+    ['anything else', 'sent as a prompt to the coding agent inside the sandbox']
+  ];
+
+  function viewPlayground(root, ctx) {
+    var cleanups = [];
+    var sandboxes = [];
+    var current = null; // selected sandbox id
+    var stopEvents = null;
+    var streams = {}; // task id -> streaming assistant bubble
+    var models = [], providers = [];
+    var newConversation = false;
+    var conversation = null;
+    var pendingDelete = null;
+    var fleetTimer = null;
+
+    // ---- fleet (left) ----
+    var fleet = h('div', { class: 'pg-fleet-list' });
+    var newType = h('select', null, ['small', 'default', 'large', 'xlarge'].map(function (t) { return h('option', { value: t, selected: t === 'default' }, t); }));
+    var newBtn = h('button', { class: 'primary', type: 'button', onclick: function () { cmdNew([newType.value]); } }, 'New sandbox');
+
+    function loadFleet() {
+      return api('GET', '/sandboxes').then(function (r) {
+        if (!ctx.alive()) return;
+        sandboxes = (r.sandboxes || []).filter(function (s) { return !s.deleted; });
+        drawFleet();
+        if (!current) {
+          var live = sandboxes.filter(function (s) { return isLive(s.state); })[0];
+          if (live) use(live.id, true);
+        }
+        drawHeader();
+      }).catch(function (e) { if (ctx.alive() && e.status !== 401) replace(fleet, h('p', { class: 'err-text' }, errMsg(e))); });
+    }
+
+    function drawFleet() {
+      clear(fleet);
+      if (!sandboxes.length) { fleet.appendChild(h('p', { class: 'muted empty' }, 'No sandboxes yet. Create one, or type /new.')); return; }
+      sandboxes.forEach(function (s) {
+        var live = isLive(s.state);
+        var del = h('button', { class: 'small danger', type: 'button', title: 'Delete (click twice)', onclick: function (e) {
+          e.stopPropagation();
+          if (pendingDelete !== s.id) { pendingDelete = s.id; del.textContent = 'Sure?'; setTimeout(function () { if (pendingDelete === s.id) { pendingDelete = null; del.textContent = 'Delete'; } }, 3000); return; }
+          pendingDelete = null;
+          lifecycle(s.id, 'delete');
+        } }, 'Delete');
+        fleet.appendChild(h('div', { class: 'pg-sb' + (s.id === current ? ' active' : ''), onclick: function () { use(s.id); } },
+          h('div', { class: 'row between' }, h('strong', null, s.name || s.id), stateBadge(s.state)),
+          h('div', { class: 'muted mono' }, s.id + ' · ' + (s.type || '') + (s.forkedFrom ? ' · fork' : '')),
+          h('div', { class: 'row pg-sb-actions' },
+            live ? h('button', { class: 'small', type: 'button', title: 'Live fork: memory and running programs too', onclick: function (e) { e.stopPropagation(); use(s.id, true); cmdFork([]); } }, 'Fork') : null,
+            live ? h('button', { class: 'small', type: 'button', onclick: function (e) { e.stopPropagation(); lifecycle(s.id, 'stop'); } }, 'Stop') : null,
+            s.state === 'archived' ? h('button', { class: 'small', type: 'button', onclick: function (e) { e.stopPropagation(); lifecycle(s.id, 'resume'); } }, 'Resume') : null,
+            del)));
+      });
+    }
+
+    function find(ref) {
+      ref = String(ref || '').trim();
+      return sandboxes.filter(function (s) { return s.id === ref || s.name === ref; })[0] || null;
+    }
+    function cur() { return find(current); }
+
+    // ---- chat (center) ----
+    var header = h('div', { class: 'row between pg-head' });
+    var transcript = h('div', { class: 'transcript pg-transcript' });
+    var input = h('textarea', { rows: 2, placeholder: 'Ask the agent, or type /help', spellcheck: 'true' });
+    var provider = h('select', { title: 'Agent' });
+    var model = h('select', { title: 'Model' });
+    var hint = h('div', { class: 'hint', hidden: true });
+    var sendBtn = h('button', { class: 'primary', type: 'submit' }, 'Send');
+    var stopBtn = h('button', { type: 'button', class: 'danger', title: 'Interrupt the running agent turn', onclick: function () {
+      if (!current) return;
+      api('POST', '/sandboxes/' + enc(current) + '/interrupt' + qs({ conversation: conversation }), {}).then(function () { sys('interrupted'); }).catch(function (e) { sys(errMsg(e), 'bad'); });
+    } }, 'Interrupt');
+
+    function drawHeader() {
+      var s = cur();
+      replace(header,
+        h('div', { class: 'row' }, h('h2', null, s ? (s.name || s.id) : 'No sandbox selected'), s ? stateBadge(s.state) : null,
+          s ? link('/sandboxes/' + enc(s.id), 'details', 'muted') : null),
+        h('div', { class: 'row' }, provider, model));
+    }
+
+    function stick() { transcript.scrollTop = transcript.scrollHeight; }
+    function stamp() { return h('span', { class: 't' }, new Date().toLocaleTimeString()); }
+    function sys(text, cls) {
+      transcript.appendChild(h('div', { class: 'tline ' + (cls || 'muted') }, stamp(), ' ', text));
+      stick();
+    }
+    function bubble(who, cls, body) {
+      var el = h('div', { class: 'bubble ' + cls }, h('div', { class: 'who' }, who, ' ', stamp()), body);
+      transcript.appendChild(el);
+      stick();
+      return el;
+    }
+    function help() {
+      bubble('ship', 'assistant', h('table', { class: 'pg-help' }, h('tbody', null, PG_HELP.map(function (r) {
+        return h('tr', null, h('td', null, h('code', null, r[0])), h('td', { class: 'muted' }, r[1]));
+      }))));
+    }
+
+    // Agent events from the sandbox event stream.
+    function onEvent(ev) {
+      if (!AGENT_EVENTS[ev.type]) return;
+      var d = ev.data || {}, task = ev.taskId || '';
+      if (ev.conversationId) conversation = ev.conversationId;
+      switch (ev.type) {
+        case 'prompt.queued':
+          bubble('you' + (d.provider ? ' → ' + d.provider : ''), 'user', d.prompt || ''); return;
+        case 'steer.accepted':
+          bubble('you (steer)', 'user steer', d.message || ''); return;
+        case 'turn.started':
+          sys('agent started' + (d.provider ? ' (' + d.provider + (d.model ? ' ' + d.model : '') + ')' : '')); return;
+        case 'message.delta':
+          var s = streams[task];
+          if (s) { s.textContent += d.text || ''; stick(); return; }
+          var b = h('div', { class: 'body' }, d.text || '');
+          bubble('agent', 'assistant streaming', b);
+          streams[task] = b;
+          return;
+        case 'message':
+          var st = streams[task];
+          if (st) { st.textContent = d.text || st.textContent; st.parentNode.classList.remove('streaming'); delete streams[task]; stick(); return; }
+          bubble('agent', 'assistant', h('div', { class: 'body' }, d.text || '')); return;
+        case 'reasoning':
+          transcript.appendChild(fold('reasoning', d.text || pretty(d), 'muted')); stick(); return;
+        case 'tool.call':
+          transcript.appendChild(fold(['tool ', h('strong', null, d.name || 'call')], pretty(d.input))); stick(); return;
+        case 'tool.result':
+          transcript.appendChild(fold(['result', d.name ? ' of ' + d.name : '', d.isError ? h('span', { class: 'err-text' }, ' (error)') : ''], pretty(d.output != null ? d.output : d), d.isError ? 'bad' : '')); stick(); return;
+        case 'turn.completed':
+          var u = d.usage || {};
+          sys('turn completed' + (d.usage ? ', ' + num(u.inputTokens || 0) + ' in / ' + num(u.outputTokens || 0) + ' out tokens' : '') + (u.costUsd ? ', ' + usd(u.costUsd) : ''), 'ok'); return;
+        case 'turn.failed':
+          sys('turn failed: ' + (d.error || 'unknown error'), 'bad'); return;
+        case 'turn.interrupted':
+          sys('turn interrupted', 'warn'); return;
+      }
+    }
+
+    function use(id, quiet) {
+      if (id === current) return;
+      current = id;
+      conversation = null;
+      streams = {};
+      if (stopEvents) stopEvents();
+      clear(transcript);
+      var s = cur();
+      if (!quiet || s) sys('using ' + ((s && (s.name ? s.name + ' (' + s.id + ')' : s.id)) || id));
+      var hiddenBox = h('div'), hiddenStatus = h('span');
+      stopEvents = followEvents('/sandboxes/' + enc(id) + '/events' + qs({ follow: 1 }), ctx, hiddenBox, hiddenStatus, function (ev) {
+        if (hiddenBox.childNodes.length > 50) clear(hiddenBox);
+        onEvent(ev);
+        if (/^sandbox\./.test(ev.type)) { clearTimeout(fleetTimer); fleetTimer = setTimeout(loadFleet, 500); }
+      });
+      drawFleet();
+      drawHeader();
+      side.reset();
+    }
+
+    function need() {
+      if (!current) { sys('no sandbox selected: type /new or pick one on the left', 'bad'); return false; }
+      return true;
+    }
+
+    // ---- commands ----
+    function cmdNew(args) {
+      var body = {};
+      var types = ['small', 'default', 'large', 'xlarge'];
+      args.forEach(function (a) { if (types.indexOf(a) >= 0) body.type = a; else if (a) body.name = a; });
+      var t0 = Date.now();
+      sys('creating ' + (body.type || 'default') + ' sandbox' + (body.name ? ' "' + body.name + '"' : '') + ' …');
+      return api('POST', '/sandboxes?wait=1', body).then(function (r) {
+        var s = r.sandbox || r;
+        sys('ready: ' + s.id + ' in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s', 'ok');
+        return loadFleet().then(function () { use(s.id); });
+      }).catch(function (e) { sys('create failed: ' + errMsg(e), 'bad'); });
+    }
+
+    function cmdFork(args) {
+      if (!need()) return;
+      var body = {};
+      args.forEach(function (a) { if (a === '--cold') body.cold = true; else if (/^\d+$/.test(a)) body.count = parseInt(a, 10); });
+      var s = cur();
+      var t0 = Date.now();
+      sys('forking ' + (s ? s.name || s.id : current) + (body.count > 1 ? ' ×' + body.count : '') + (body.cold ? ' (cold)' : (s && isLive(s.state) ? ' live' : '')) + ' …');
+      return api('POST', '/sandboxes/' + enc(current) + '/fork?wait=1', body).then(function (r) {
+        var list = r.sandboxes && r.sandboxes.length ? r.sandboxes : (r.sandbox ? [r.sandbox] : []);
+        var secs = ((Date.now() - t0) / 1000).toFixed(1);
+        list.forEach(function (f) { sys('fork ' + f.id + ' ' + (f.state || '') + (f.error ? ': ' + f.error : ''), f.state === 'error' ? 'bad' : 'ok'); });
+        sys(list.length + ' fork' + (list.length === 1 ? '' : 's') + ' in ' + secs + ' s. /use <id> to switch.', 'muted');
+        loadFleet();
+      }).catch(function (e) { sys('fork failed: ' + errMsg(e), 'bad'); });
+    }
+
+    function cmdExec(command) {
+      if (!need() || !command) return;
+      var id = current;
+      var box = h('div', { class: 'body' }, h('pre', { class: 'out muted' }, '$ ' + command));
+      bubble('shell', 'assistant pg-shell', box);
+      return api('POST', '/sandboxes/' + enc(id) + '/commands', { command: command }).then(function (r) {
+        if (r.stdout) box.appendChild(h('pre', { class: 'out' }, r.stdout + (r.stdoutTruncated ? '\n[truncated]' : '')));
+        if (r.stderr) box.appendChild(h('pre', { class: 'out stderr' }, r.stderr + (r.stderrTruncated ? '\n[truncated]' : '')));
+        box.appendChild(h('div', { class: 'muted' }, 'exit ', h('span', { class: 'badge ' + (r.exitCode === 0 ? 'ok' : 'err') }, r.exitCode == null ? (r.signal || 'none') : String(r.exitCode))));
+        stick();
+      }).catch(function (e) { box.appendChild(h('p', { class: 'err-text' }, errMsg(e))); });
+    }
+
+    function lifecycle(id, what) {
+      var p;
+      if (what === 'delete') p = api('DELETE', '/sandboxes/' + enc(id));
+      else p = api('POST', '/sandboxes/' + enc(id) + '/' + what + (what === 'resume' ? '?wait=1' : ''), {});
+      sys(what + ' ' + id + ' …');
+      return p.then(function () {
+        sys(what + ' ' + id + ': done', 'ok');
+        if (what === 'delete' && id === current) { current = null; if (stopEvents) stopEvents(); stopEvents = null; side.reset(); }
+        loadFleet();
+      }).catch(function (e) { sys(what + ' failed: ' + errMsg(e), 'bad'); });
+    }
+
+    function prompt(text) {
+      if (!need()) return;
+      var body = { prompt: text };
+      if (provider.value) body.provider = provider.value;
+      if (model.value) body.model = model.value;
+      if (newConversation) { body.new = true; newConversation = false; }
+      else if (conversation) body.conversationId = conversation;
+      return api('POST', '/sandboxes/' + enc(current) + '/prompt', body).then(function (r) {
+        if (r.conversationId) conversation = r.conversationId;
+      }).catch(function (e) {
+        sys('prompt failed: ' + errMsg(e), 'bad');
+        if (e.body && e.body.code === 'provider_not_configured') {
+          transcript.appendChild(h('div', { class: 'hint' }, 'Add a key for this agent on the ', link('/ai', 'AI credentials'), ' page, then send again.'));
+        }
+      });
+    }
+
+    function run(text) {
+      text = text.trim();
+      if (!text) return;
+      if (text[0] === '$') return cmdExec(text.slice(1).trim());
+      if (text[0] !== '/') return prompt(text);
+      var parts = text.slice(1).split(/\s+/), c = parts.shift().toLowerCase(), rest = text.slice(1 + c.length).trim();
+      switch (c) {
+        case 'help': case '?': return help();
+        case 'new': return cmdNew(parts);
+        case 'fork': return cmdFork(parts);
+        case 'use':
+          var s = find(parts[0]);
+          if (!s) return sys('no sandbox ' + (parts[0] || '') + ' (see the list on the left)', 'bad');
+          return use(s.id);
+        case 'exec': case 'sh': case 'run': return cmdExec(rest);
+        case 'desktop': if (need()) side.show('desktop'); return;
+        case 'terminal': case 'term': if (need()) side.show('terminal'); return;
+        case 'integrate': if (need()) side.show('integrate'); return;
+        case 'stop': case 'resume': case 'delete': if (need()) lifecycle(current, c); return;
+        case 'new-chat': newConversation = true; conversation = null; return sys('the next prompt starts a new conversation');
+        case 'clear': clear(transcript); streams = {}; return;
+        default: return sys('unknown command /' + c + ' (try /help)', 'bad');
+      }
+    }
+
+    var history = [], histPos = 0;
+    var form = h('form', { class: 'pg-input', onsubmit: function (e) {
+      e.preventDefault();
+      var text = input.value;
+      if (!text.trim()) return;
+      history.push(text); histPos = history.length;
+      input.value = '';
+      run(text);
+    } }, input, h('div', { class: 'row' }, sendBtn, stopBtn, h('span', { class: 'muted' }, 'Enter sends, Shift+Enter new line, /help')));
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit ? form.requestSubmit() : sendBtn.click(); }
+      else if (e.key === 'ArrowUp' && !input.value && history.length) { e.preventDefault(); histPos = Math.max(0, histPos - 1); input.value = history[histPos]; }
+    });
+
+    function fillModels() {
+      var pid = provider.value;
+      replace(model, h('option', { value: '' }, 'default model'), models.filter(function (m) { return m.provider === pid; }).map(function (m) {
+        return h('option', { value: m.id }, m.label || m.id);
+      }));
+      var p = providers.filter(function (x) { return x.id === pid; })[0];
+      if (p && !p.configured) {
+        replace(hint, (p.label || p.id) + ' has no credential yet: add ', mono((p.credentials || []).join(' or ')), ' on the ', link('/ai', 'AI credentials'), ' page. Slash commands work without one.');
+        hint.hidden = false;
+      } else hint.hidden = true;
+    }
+    provider.addEventListener('change', fillModels);
+    api('GET', '/provider-models').then(function (r) {
+      if (!ctx.alive()) return;
+      providers = r.providers || []; models = r.models || [];
+      var first = providers.filter(function (p) { return p.configured; })[0] || providers[0];
+      replace(provider, providers.map(function (p) { return h('option', { value: p.id, selected: first && p.id === first.id }, (p.label || p.id) + (p.configured ? '' : ' (no key)')); }));
+      fillModels();
+    }).catch(function () { replace(provider, h('option', { value: '' }, 'agents unavailable')); });
+
+    // ---- side panel (right) ----
+    var side = (function () {
+      var tabs = h('div', { class: 'row pg-tabs' });
+      var body = h('div', { class: 'pg-side-body' });
+      var term = null, active = null, desktopFor = null;
+      function closeTerm() { if (term) { term.close(); term = null; } }
+      function tab(name, label) {
+        return h('button', { type: 'button', class: 'small' + (active === name ? ' primary' : ''), onclick: function () { show(name); } }, label);
+      }
+      function drawTabs() { replace(tabs, tab('desktop', 'Desktop'), tab('terminal', 'Terminal'), tab('integrate', 'Integrate')); }
+      function show(name) {
+        active = name;
+        drawTabs();
+        if (name !== 'terminal') closeTerm();
+        if (!current) { replace(body, h('p', { class: 'muted empty' }, 'Select or create a sandbox.')); return; }
+        var id = current;
+        if (name === 'desktop') {
+          if (desktopFor === id && body.querySelector('iframe')) return;
+          replace(body, h('p', { class: 'muted' }, 'starting the desktop …'));
+          api('POST', '/sandboxes/' + enc(id) + '/desktop', {}).then(function (r) {
+            if (!ctx.alive() || current !== id || active !== 'desktop') return;
+            var u = safeURL(r.desktopUrl);
+            if (!u) { replace(body, h('p', { class: 'muted' }, r.message || 'The desktop is starting, open the tab again in a few seconds.')); return; }
+            desktopFor = id;
+            replace(body, h('div', { class: 'row', style: 'margin-bottom:6px' }, extLink(u, 'Open in new tab')),
+              h('iframe', { class: 'desktop-frame pg-desktop', src: u, allow: 'clipboard-read; clipboard-write; fullscreen; autoplay; keyboard-map; pointer-lock', allowfullscreen: 'true', referrerpolicy: 'no-referrer' }));
+          }).catch(function (e) { replace(body, h('p', { class: 'err-text' }, errMsg(e))); });
+        } else if (name === 'terminal') {
+          closeTerm();
+          desktopFor = null;
+          var wrap = h('div', { class: 'term-wrap pg-term' });
+          replace(body, wrap);
+          term = openTerminal(wrap, id, function () { term = null; });
+        } else {
+          desktopFor = null;
+          replace(body, integrate(id));
+        }
+      }
+      function reset() { closeTerm(); desktopFor = null; show(active || 'integrate'); }
+      cleanups.push(closeTerm);
+      drawTabs();
+      return { el: h('div', { class: 'panel pg-side' }, tabs, body), show: show, reset: reset };
+    })();
+
+    // Copy-paste snippets that wire the selected VM into code, agents and tools.
+    function integrate(id) {
+      var base = location.origin;
+      var snippets = [
+        ['CLI', 'export SHIP_API_URL=' + base + '\nship exec ' + id + ' -- uname -a\nship fork ' + id + ' --count 3      # live: memory and running programs too\nship desktop ' + id + '\nship ssh ' + id],
+        ['curl', 'curl -s ' + base + '/api/v1/sandboxes/' + id + '/commands \\\n  -H "Authorization: Bearer $SHIP_API_KEY" -H "Content-Type: application/json" \\\n  -d \'{"command":"uname -a"}\'\n\n# live fork into 3 copies and wait until ready\ncurl -s "' + base + '/api/v1/sandboxes/' + id + '/fork?wait=1" \\\n  -H "Authorization: Bearer $SHIP_API_KEY" -H "Content-Type: application/json" \\\n  -d \'{"count":3}\''],
+        ['Python', 'from ship_sdk import Ship\n\nship = Ship(base_url="' + base + '")  # SHIP_API_KEY from the environment\nsb = ship.get("' + id + '")\nprint(sb.exec("uname -a").stdout)\n\nfork = sb.fork()                        # live copy of the running VM\nrun = sb.prompt("write a hello world server and run it", provider="claude-code")'],
+        ['TypeScript', 'import { Ship } from "@ship-sandbox/sdk";\n\nconst ship = new Ship({ baseUrl: "' + base + '" }); // SHIP_API_KEY from the environment\nconst sb = await ship.get("' + id + '");\nconsole.log((await sb.exec("uname -a")).stdout);\n\nconst forks = await sb.fork({ count: 3 });     // live copies of the running VM\nawait sb.prompt("run the test suite and fix failures");'],
+        ['MCP (Claude Code, Cursor, Codex)', 'claude mcp add --transport http ship ' + base + '/mcp \\\n  --header "Authorization: Bearer $SHIP_API_KEY"\n\n# or local stdio:\nclaude mcp add ship --env SHIP_API_URL=' + base + ' -- ship mcp\n\n# the agent then has sandbox_create, sandbox_exec, sandbox_fork, desktop tools …\n# tell it: "use Ship sandbox ' + id + '"'],
+        ['Agent prompt', 'You have a Ship sandbox (an Ubuntu VM) with id ' + id + ' at ' + base + '.\nRun commands with POST /api/v1/sandboxes/' + id + '/commands {"command": "..."}\nand Authorization: Bearer $SHIP_API_KEY. Fork it with POST .../fork to try\nalternatives in parallel. Docs: ' + base + '/llms.txt']
+      ];
+      return h('div', { class: 'pg-snippets' }, h('p', { class: 'muted' }, 'Wire this VM into your code or agents. Create keys on the ', link('/api-keys', 'API keys'), ' page.'),
+        snippets.map(function (s) {
+          var pre = h('pre', { class: 'out' }, s[1]);
+          return h('div', { class: 'pg-snippet' }, h('div', { class: 'row between' }, h('strong', null, s[0]),
+            h('button', { class: 'small', type: 'button', onclick: function () {
+              if (navigator.clipboard) navigator.clipboard.writeText(s[1]).then(function () { toast('Copied'); });
+            } }, 'Copy')), pre);
+        }));
+    }
+
+    replace(root,
+      h('div', { class: 'row between' }, h('h1', null, 'Playground'), h('span', { class: 'muted' }, 'chat with agents in real VMs, fork them live, wire them into code')),
+      h('div', { class: 'pg' },
+        h('div', { class: 'panel pg-fleet' }, h('div', { class: 'row' }, newType, newBtn), fleet),
+        h('div', { class: 'panel pg-chat' }, header, hint, transcript, form),
+        side.el));
+
+    drawHeader();
+    sys('Playground ready. Type /help for commands, or just ask the agent.');
+    loadFleet();
+    var timer = setInterval(function () { if (!document.hidden) loadFleet(); }, 4000);
+    cleanups.push(function () { clearInterval(timer); if (stopEvents) stopEvents(); });
+    input.focus();
+    return function () { cleanups.forEach(function (f) { try { f(); } catch (e) { /* ignore */ } }); };
   }
 
   render();
