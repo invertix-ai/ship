@@ -32,6 +32,8 @@ type vmState struct {
 	Lease *netpol.Lease `json:"lease,omitempty"`
 	// Attached is true while the lease is registered with netpol (TAP exists).
 	Attached bool `json:"attached"`
+	// Affinity pins vCPU i to host threads Affinity[i] (Config.DedicatedCores).
+	Affinity [][]int `json:"affinity,omitempty"`
 }
 
 type vm struct {
@@ -96,6 +98,9 @@ func buildArgs(c Config, v *vm, disk string, blockDev, nested bool) []string {
 	cpus := fmt.Sprintf("boot=%d", max(v.st.Size.VCPU, 1))
 	if nested {
 		cpus += ",nested=on"
+	}
+	if len(v.st.Affinity) > 0 {
+		cpus += "," + affinityArg(v.st.Affinity)
 	}
 	root := "path=" + disk + ",image_type=raw"
 	if q := max(v.st.Size.VCPU, 1); q > 1 {

@@ -42,6 +42,9 @@ type Driver struct {
 
 	browse *browseCache
 	warm   warmPool
+
+	cores  []hostCore // physical cores (DedicatedCores)
+	coreMu sync.Mutex
 }
 
 var _ runtime.Driver = (*Driver)(nil)
@@ -86,6 +89,12 @@ func New(ctx context.Context, cfg Config, opt Options) (*Driver, error) {
 
 	if !cfg.DisableKSM {
 		enableKSM(d.log)
+	}
+	if cfg.DedicatedCores {
+		d.cores = readCores("/sys/devices/system/cpu")
+		if len(d.cores) == 0 {
+			return nil, errors.New("cloudhypervisor: dedicatedCores: cannot read the CPU topology")
+		}
 	}
 
 	d.disks = opt.Storage
@@ -190,7 +199,11 @@ func (d *Driver) Capacity(ctx context.Context) (runtime.Capacity, error) {
 	if err != nil {
 		return runtime.Capacity{}, err
 	}
-	return computeCapacity(d.host, d.cfg, d.usedSizes(), total, free), nil
+	c := computeCapacity(d.host, d.cfg, d.usedSizes(), total, free)
+	if d.cfg.DedicatedCores {
+		c.FreeVCPU = min(c.FreeVCPU, freeCores(d.cores, d.cfg.ReserveVCPU, d.usedThreads("")))
+	}
+	return c, nil
 }
 
 func (d *Driver) usedSizes() []runtime.Size {
@@ -326,6 +339,12 @@ func (d *Driver) Start(ctx context.Context, spec runtime.MachineSpec) (*runtime.
 	v.st.Lease, v.st.Attached = &lease, true
 	v.st.CID = uint32(3 + lease.Index)
 	tNet := time.Since(tStart)
+	if err := d.assignCores(v); err != nil {
+		_ = d.net.Detach(context.Background(), id)
+		v.st.Attached = false
+		_ = v.save()
+		return nil, fmt.Errorf("%w: %v", runtime.ErrNoCapacity, err)
+	}
 
 	var bootErr error
 	if isLive {
@@ -350,7 +369,7 @@ func (d *Driver) Start(ctx context.Context, spec runtime.MachineSpec) (*runtime.
 	}
 	if err := bootErr; err != nil {
 		_ = d.net.Detach(context.Background(), id)
-		v.st.Attached = false
+		v.st.Attached, v.st.Affinity = false, nil
 		_ = v.save()
 		return nil, err
 	}
@@ -517,6 +536,7 @@ func (d *Driver) Destroy(ctx context.Context, id string) error {
 		return nil
 	}
 	d.stop(ctx, v, true)
+	v.st.Affinity = nil
 	if v.st.Attached {
 		if err := d.net.Detach(ctx, id); err != nil {
 			d.log.Warn("cloudhypervisor: detach network", "sandbox", id, "err", err)

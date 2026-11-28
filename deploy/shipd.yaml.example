@@ -19,6 +19,7 @@ driverOptions:
   keepAutoSnapshots: 30
   liveDir: /var/lib/ship/live        # tmpfs (huge pages) for warm templates and live forks
   # disableWarm: false               # warm templates: creates in well under a second
+  # dedicatedCores: false            # pin each vCPU to its own physical core (steady CPU, less density)
   nested: auto
   reserveMemoryMB: 4096
   reserveVCPU: 2

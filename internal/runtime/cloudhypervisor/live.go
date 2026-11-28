@@ -154,7 +154,7 @@ func (d *Driver) startLive(ctx context.Context, v *vm, imgID string, meta liveMe
 	_, isZFS := d.disks.(*storage.ZFS)
 	cfg, err := rewriteLiveConfig(raw, liveTargets{
 		Disk: d.disks.DevicePath(v.st.SandboxID), ConfigImg: v.path("config.img"), TAP: v.st.Lease.TAP,
-		Serial: v.path("serial.log"), Vsock: v.path("vsock.sock"), Direct: isZFS,
+		Serial: v.path("serial.log"), Vsock: v.path("vsock.sock"), Direct: isZFS, Affinity: v.st.Affinity,
 	})
 	if err != nil {
 		return err
@@ -224,6 +224,7 @@ func (d *Driver) startLive(ctx context.Context, v *vm, imgID string, meta liveMe
 type liveTargets struct {
 	Disk, ConfigImg, TAP, Serial, Vsock string
 	Direct                              bool
+	Affinity                            [][]int // nil: not pinned
 }
 
 // rewriteLiveConfig points a captured config.json at the copy's disk, config disk, TAP,
@@ -258,6 +259,18 @@ func rewriteLiveConfig(raw []byte, t liveTargets) ([]byte, error) {
 	}
 	if m, ok := c["memory"].(map[string]any); ok {
 		m["mergeable"] = false
+	}
+	if cpus, ok := c["cpus"].(map[string]any); ok {
+		// The capture keeps the source's pinning; the copy gets its own (or none).
+		if len(t.Affinity) == 0 {
+			cpus["affinity"] = nil
+		} else {
+			aff := make([]any, len(t.Affinity))
+			for i, th := range t.Affinity {
+				aff[i] = map[string]any{"vcpu": i, "host_cpus": th}
+			}
+			cpus["affinity"] = aff
+		}
 	}
 	return json.Marshal(c)
 }

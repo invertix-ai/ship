@@ -83,6 +83,11 @@ type Config struct {
 	// default; they raise guest network throughput and lower host CPU per byte).
 	DisableNetOffload bool `yaml:"disableNetOffload"`
 
+	// DedicatedCores pins every vCPU to a physical core of its own (off by default). CPU
+	// speed then never depends on neighbours, at the cost of density: a host holds
+	// (cores - reserved) vCPUs instead of threads x cpuOvercommit.
+	DedicatedCores bool `yaml:"dedicatedCores"`
+
 	// ShutdownTimeoutSeconds is how long Destroy waits after the ACPI power button before
 	// killing the VM (default 20).
 	ShutdownTimeoutSeconds int `yaml:"shutdownTimeoutSeconds"`
