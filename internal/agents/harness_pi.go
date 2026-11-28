@@ -5,17 +5,33 @@ import (
 	"strings"
 )
 
-// pi (and Prime Agent, a pi derivative with the same protocol) in RPC mode: JSON commands
-// on stdin ({"type":"prompt"}, {"type":"steer"}, {"type":"get_state"}), JSON events on
-// stdout. A steer is native: pi delivers it at the next model call of the turn. The process
-// stays up until stdin closes.
-func piHarness(id string, al []string, label, binary string) *Harness {
+// pi (@earendil-works/pi-coding-agent, verified on 0.73/1.x) and Prime Agent
+// (PrimeIntellect-ai/prime-agent, verified on 0.10.5) share the same RPC protocol: JSON
+// commands on stdin ({"type":"prompt"}, {"type":"steer"}, {"type":"get_state"}), JSON events
+// on stdout. A steer is native: it is delivered at the next model call of the turn. The
+// process exits when stdin closes. They differ in flags: pi resumes with --session <file|id>,
+// Prime Agent with --resume <file|id>; Prime Agent also accepts --thinking max.
+type piFlavor struct {
+	id, label, binary string
+	aliases           []string
+	resumeFlag        string
+	efforts           map[string]string
+	env               map[string]string
+}
+
+var (
+	piFlavorPi    = piFlavor{id: "pi", label: "pi", binary: "pi", resumeFlag: "--session", efforts: map[string]string{"none": "off", "max": "xhigh"}}
+	piFlavorPrime = piFlavor{id: "prime", label: "Prime Agent", binary: "prime-agent", aliases: []string{"prime-agent"}, resumeFlag: "--resume",
+		efforts: map[string]string{"none": "off"}, env: map[string]string{"PRIME_AGENT_TELEMETRY": "0"}}
+)
+
+func piHarness(f piFlavor) *Harness {
 	return &Harness{
-		ID: id, Aliases: al, Label: label, Binary: binary,
+		ID: f.id, Aliases: f.aliases, Label: f.label, Binary: f.binary,
 		NativeSteer: true, CloseOnDone: true,
 		SteerInput: func(text string) string { return piCmd(map[string]any{"type": "steer", "message": text}) },
 		Build: func(t TurnSpec) Invocation {
-			argv := []string{"exec", binary, "--mode", "rpc"}
+			argv := []string{"exec", f.binary, "--mode", "rpc"}
 			if t.Model != "" {
 				if prov, model, ok := strings.Cut(t.Model, "/"); ok {
 					argv = append(argv, "--provider", prov, "--model", model)
@@ -24,13 +40,17 @@ func piHarness(id string, al []string, label, binary string) *Harness {
 				}
 			}
 			if t.Effort != "" {
-				argv = append(argv, "--thinking", effortClamp(t.Effort, map[string]string{"none": "off", "max": "xhigh"}))
+				argv = append(argv, "--thinking", effortClamp(t.Effort, f.efforts))
 			}
 			if t.SessionID != "" {
-				argv = append(argv, "--session", t.SessionID)
+				argv = append(argv, f.resumeFlag, t.SessionID)
 			}
 			stdin := piCmd(map[string]any{"type": "prompt", "message": t.Prompt}) + piCmd(map[string]any{"type": "get_state"})
-			return Invocation{Command: cmdline(argv...), Stdin: stdin, KeepStdin: true}
+			env := map[string]string{}
+			for k, v := range f.env {
+				env[k] = v
+			}
+			return Invocation{Command: cmdline(argv...), Env: env, Stdin: stdin, KeepStdin: true}
 		},
 		NewParser: func() Parser { return &piParser{} },
 	}
@@ -127,8 +147,17 @@ func (p *piParser) Parse(line []byte) []Out {
 			return []Out{{"turn.failed", map[string]any{"error": p.errMsg, "usage": usage}}}
 		}
 		return []Out{{"turn.completed", map[string]any{"result": p.last, "usage": usage}}}
-	case "agent_start", "turn_start", "turn_end", "message_start", "tool_execution_update", "auto_compaction_start",
-		"auto_compaction_end", "auto_retry_start", "auto_retry_end", "queue_update":
+	case "extension_ui_request":
+		// Dialogs block until answered; nobody is there in a sandbox, so cancel them.
+		// Fire-and-forget UI methods (notify, setStatus, ...) need no answer.
+		switch str(m, "method") {
+		case "select", "confirm", "input", "editor":
+			return []Out{{Type: outReply, Data: map[string]any{"stdin": piCmd(map[string]any{
+				"type": "extension_ui_response", "id": str(m, "id"), "cancelled": true})}}}
+		}
+		return nil
+	case "agent_start", "turn_start", "turn_end", "message_start", "tool_execution_update", "queue_update",
+		"compaction_start", "compaction_end", "auto_compaction_start", "auto_compaction_end", "auto_retry_start", "auto_retry_end":
 		return nil
 	}
 	return raw(m)

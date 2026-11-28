@@ -93,7 +93,7 @@ Last updated 2026-11-27.
 * x86_64 nested virtualization, public IPv6 from a real /64, the reflink storage backend on
   XFS/Btrfs, `deploy/install.sh` on a real bare-metal server.
 * Desktop streaming against a real VM (needs the full image).
-* Flags for pi, prime, kimi and mistral harnesses (written from docs, not run).
+* Real model output from claude, codex and opencode (their flags are checked against the installed CLIs; pi, prime, kimi and mistral ran full turns against a local fake model).
 
 
 <!-- page: /docs/cli.md -->
@@ -1045,10 +1045,14 @@ Paths use `~/`; owner `user`. The guest must create parent directories.
 | - | - | - |
 | claude (claude-code) | `claude -p --output-format stream-json --input-format stream-json --verbose --replay-user-messages --dangerously-skip-permissions [--model] [--effort] [--settings '{"fastMode":true}'] [--resume S \| --session-id NEW]`, IS_SANDBOX=1; prompt and steers are stream-json user messages on stdin | native |
 | codex | `codex exec --json --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check [-m] [-c model_reasoning_effort=..] [-c service_tier=..] [resume S] -`, prompt on stdin | fallback |
-| pi, prime (prime-agent) | `pi --mode rpc [--provider P --model M] [--thinking ..] [--session FILE]`, `{"type":"prompt"}` / `{"type":"steer"}` / `{"type":"get_state"}` on stdin | native |
+| pi | `pi --mode rpc [--provider P --model M] [--thinking off..xhigh] [--session FILE]`, `{"type":"prompt"}` / `{"type":"steer"}` / `{"type":"get_state"}` on stdin; extension dialogs are auto-cancelled. npm `@earendil-works/pi-coding-agent` (`@mariozechner/pi-coding-agent` is deprecated) | native |
+| prime (prime-agent) | `prime-agent --mode rpc [--provider P --model M] [--thinking off..max] [--resume FILE]`, same RPC protocol as pi, PRIME_AGENT_TELEMETRY=0. Release binaries from github.com/PrimeIntellect-ai/prime-agent | native |
 | opencode | `opencode run --format json --auto --thinking --standalone [--model provider/model#variant] [--session S] -- PROMPT` | fallback |
-| kimi (kimi-code) | `kimi --print --output-format stream-json --mcp-config-file ~/.kimi-code/mcp.json [--model] [--thinking\|--no-thinking] --session S --command PROMPT` | fallback |
-| mistral | `vibe --prompt PROMPT --output streaming --auto-approve [--resume S]`, VIBE_ACTIVE_MODEL | fallback |
+| kimi (kimi-code) | `kimi --prompt PROMPT --output-format stream-json [--session S]` (npm `@moonshot-ai/kimi-code`; `kimi-cli` on PyPI is unmaintained). Moonshot key: KIMI_MODEL_API_KEY / KIMI_MODEL_BASE_URL / KIMI_MODEL_PROVIDER_TYPE from HarnessEnv, KIMI_MODEL_NAME per turn; effort in KIMI_MODEL_THINKING_EFFORT. Session id from the `session.resume_hint` line | fallback |
+| mistral | `vibe --prompt PROMPT --output streaming --auto-approve --trust [--model ALIAS --thinking L \| --resume S]` (PyPI `mistral-vibe`) | fallback |
+
+Verified on 2026-11-27 with `--help` and runs against a local fake model server (no provider credits):
+pi 0.73.1, prime-agent 0.10.5, kimi-code 2.8.1, mistral-vibe 3.1.5; claude 2.1.332, codex 0.170, opencode 2.1.2 by `--help` only.
 
 Fallback steer: SIGINT the process, then resume the same session with "Continue what you were
 doing, with this new instruction ..." in the same prompt run (mode `fallback`). A steer that arrives

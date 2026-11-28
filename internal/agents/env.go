@@ -115,9 +115,11 @@ func HarnessEnv(cs CredentialSetup) map[string]string {
 	if cs.has(credentials.OpenAIAPIKey) {
 		env["CODEX_API_KEY"] = env["OPENAI_API_KEY"]
 	}
-	if cs.has(credentials.MoonshotAPIKey) { // Kimi Code CLI names
-		env["KIMI_API_KEY"] = env["MOONSHOT_API_KEY"]
-		env["KIMI_BASE_URL"] = firstNonEmpty(env["MOONSHOT_BASE_URL"], "https://api.moonshot.ai/v1")
+	if cs.has(credentials.MoonshotAPIKey) {
+		// Kimi Code CLI env-defined model provider; the harness sets KIMI_MODEL_NAME per turn.
+		env["KIMI_MODEL_API_KEY"] = env["MOONSHOT_API_KEY"]
+		env["KIMI_MODEL_BASE_URL"] = firstNonEmpty(env["MOONSHOT_BASE_URL"], "https://api.moonshot.ai/v1")
+		env["KIMI_MODEL_PROVIDER_TYPE"] = "kimi"
 	}
 	if cs.has(credentials.Bedrock) {
 		var b struct {

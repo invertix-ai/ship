@@ -252,7 +252,7 @@ func TestJobLifecycleAppInstall(t *testing.T) {
 		t.Fatalf("jit %+v", jr)
 	}
 	ex := f.sb.execs["sb_1"]
-	if ex.Env["SHIP_JIT_CONFIG"] != "JIT-"+j.RunnerName || !strings.Contains(ex.Command, "actions-runner-linux-${arch}-2.330.0.tar.gz") ||
+	if ex.Env["SHIP_JIT_CONFIG"] != "JIT-"+j.RunnerName || !strings.Contains(ex.Command, "actions-runner-linux-${arch}-2.338.2.tar.gz") ||
 		strings.Contains(ex.Command, "JIT-") || ex.User != "user" {
 		t.Fatalf("exec %+v", ex)
 	}

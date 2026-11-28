@@ -46,4 +46,4 @@ Last updated 2026-11-27.
 * x86_64 nested virtualization, public IPv6 from a real /64, the reflink storage backend on
   XFS/Btrfs, `deploy/install.sh` on a real bare-metal server.
 * Desktop streaming against a real VM (needs the full image).
-* Flags for pi, prime, kimi and mistral harnesses (written from docs, not run).
+* Real model output from claude, codex and opencode (their flags are checked against the installed CLIs; pi, prime, kimi and mistral ran full turns against a local fake model).

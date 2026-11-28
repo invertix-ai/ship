@@ -422,6 +422,15 @@ func (s *Service) handleOut(ctx context.Context, t *turn, run *RunRecord, h *Har
 			t.terminalSeen = false // a steer started a continued turn in the same session
 		}
 		t.mu.Unlock()
+	case outReply:
+		t.mu.Lock()
+		g, pid, closed := t.guest, t.pid, t.stdinClosed
+		t.mu.Unlock()
+		if data := str(o.Data, "stdin"); data != "" && !closed && g != nil {
+			if err := g.Stdin(ctx, pid, api.StdinRequest{Data: data}); err != nil {
+				s.cfg.Log.Warn("agents: reply to harness", "prompt", t.promptID, "err", err)
+			}
+		}
 	case "turn.completed", "turn.failed":
 		a.add(o)
 		t.onTerminal()
@@ -608,13 +617,17 @@ func (s *Service) finalize(ctx context.Context, t *turn, run *RunRecord, h *Harn
 		status = StatusInterrupted
 	case a.failed != "":
 		status, errMsg = StatusFailed, a.failed
+		// Harnesses such as Mistral Vibe report setup errors only on stderr.
+		if exit != 0 && tail != "" && !strings.Contains(errMsg, tail) {
+			errMsg += ": " + lastLines(tail, 500)
+		}
 	case ferr != nil:
 		status, errMsg = StatusFailed, "lost the harness process: "+ferr.Error()
 	case a.terminal || exit == 0:
 	default:
 		status, errMsg = StatusFailed, fmt.Sprintf("the harness exited with code %d", exit)
 		if tail != "" {
-			errMsg += ": " + tail
+			errMsg += ": " + lastLines(tail, 500)
 		}
 	}
 	now := s.cfg.Now().UTC()
@@ -666,6 +679,18 @@ func (s *Service) finalize(ctx context.Context, t *turn, run *RunRecord, h *Harn
 	// prompt until done always finds the event.
 	s.emit(ctx, t.sandboxID, t.promptID, t.convID, typ, data)
 	_ = s.store.PutRun(ctx, run)
+}
+
+// lastLines keeps the end of s, at most max bytes, starting at a line break when it can.
+func lastLines(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	s = s[len(s)-max:]
+	if i := strings.IndexByte(s, '\n'); i >= 0 && i < len(s)-1 {
+		s = s[i+1:]
+	}
+	return "…" + s
 }
 
 func clip(s string) string {

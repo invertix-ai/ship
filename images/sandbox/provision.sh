@@ -173,15 +173,22 @@ install_docker() {
 install_agents() {
   log "coding agent CLIs"
   local pkg
-  for pkg in @anthropic-ai/claude-code @openai/codex opencode-ai @mariozechner/pi-coding-agent; do
+  # pi moved to @earendil-works; Kimi Code is the npm package (binary `kimi`).
+  for pkg in @anthropic-ai/claude-code @openai/codex opencode-ai @earendil-works/pi-coding-agent @moonshot-ai/kimi-code; do
     try npm install -g --no-audit --no-fund "$pkg"
   done
   # uv tools installed system wide so every user has them on PATH.
   export UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON_INSTALL_DIR=/opt/uv-python
-  for pkg in kimi-cli mistral-vibe; do
+  for pkg in mistral-vibe; do
     try uv tool install --python 3.13 "$pkg"
   done
   chmod -R a+rX /opt/uv-tools /opt/uv-python 2>/dev/null || true
+  # Prime Agent ships as a release tarball (binary plus bundled model and MCP catalogs).
+  local parch=x64; [ "$ARCH" = arm64 ] && parch=arm64
+  try bash -c "set -euo pipefail; url=\$(curl -fsSL https://api.github.com/repos/PrimeIntellect-ai/prime-agent/releases/latest \
+    | jq -r '.assets[].browser_download_url | select(test(\"linux-${parch}\\\\.tar\\\\.gz\$\"))' | head -1); \
+    [ -n \"\$url\" ]; rm -rf /opt/prime-agent; mkdir -p /opt/prime-agent; \
+    curl -fsSL \"\$url\" | tar -xz -C /opt/prime-agent; ln -sf /opt/prime-agent/prime-agent /usr/local/bin/prime-agent"
 }
 
 # ---------------------------------------------------------------- desktop

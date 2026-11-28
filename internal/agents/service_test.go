@@ -384,3 +384,24 @@ func TestNativeSteerFallsBackWhenStdinGone(t *testing.T) {
 		t.Fatalf("execs %+v", ex)
 	}
 }
+
+func TestPiExtensionDialogIsCancelled(t *testing.T) {
+	var reply string
+	piScript := func(p *fakeProc) {
+		p.readStdin(time.Second) // prompt + get_state
+		p.line(`{"type":"extension_ui_request","id":"dlg-1","method":"select","title":"Allow?","options":["Allow","Block"]}`)
+		reply, _ = p.readStdin(2 * time.Second)
+		p.line(`{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"ok"}],"stopReason":"stop"}}`)
+		p.line(`{"type":"agent_end","messages":[]}`)
+		p.waitClosed(3 * time.Second)
+		p.exit(0)
+	}
+	e := newEnv(t, Config{}, piScript)
+	run, _ := e.svc.Prompt(context.Background(), "sb1", api.PromptRequest{Provider: "pi", Prompt: "go"})
+	if f := e.wait(run.PromptID); f.Status != StatusFinished {
+		t.Fatalf("%+v", f)
+	}
+	if !strings.Contains(reply, `"type":"extension_ui_response"`) || !strings.Contains(reply, `"id":"dlg-1"`) || !strings.Contains(reply, `"cancelled":true`) {
+		t.Fatalf("reply %q", reply)
+	}
+}

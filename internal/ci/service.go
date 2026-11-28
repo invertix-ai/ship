@@ -54,7 +54,7 @@ type Config struct {
 	WebhookSecret string // GitHub App webhook secret; also used for PAT repo webhooks
 	WebhookURL    string // public URL of the webhook endpoint (PAT connect registers it)
 	StateSecret   []byte // signs install state; random if empty
-	RunnerVersion string // actions/runner release, pinned; "2.330.0"
+	RunnerVersion string // actions/runner release, pinned; "2.338.2" (latest on 2026-11-27)
 	// KeepOnFailure keeps a failed job's sandbox this long for debugging (0 = only with the
 	// debug label, which keeps it DebugKeep).
 	KeepOnFailure  time.Duration
@@ -81,7 +81,7 @@ type Service struct {
 
 func NewService(store Store, sb Sandboxes, gh *GitHub, cfg Config) *Service {
 	if cfg.RunnerVersion == "" {
-		cfg.RunnerVersion = "2.330.0"
+		cfg.RunnerVersion = "2.338.2"
 	}
 	if cfg.DebugKeep <= 0 {
 		cfg.DebugKeep = 30 * time.Minute

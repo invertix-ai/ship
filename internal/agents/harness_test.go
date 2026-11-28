@@ -3,6 +3,7 @@ package agents
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -72,21 +73,33 @@ func TestBuildInvocations(t *testing.T) {
 		t.Errorf("opencode %s", inv.Command)
 	}
 
+	// Flags below were checked against kimi-code 2.8.1, vibe 3.1.5, pi 0.73.1, prime-agent 0.10.5.
 	k, _ := LookupHarness("kimi")
-	inv = k.Build(TurnSpec{Prompt: "q", Effort: "none", NewSessionID: "u-1"})
-	if !strings.Contains(inv.Command, "--no-thinking") || !strings.Contains(inv.Command, "--session u-1") || !strings.Contains(inv.Command, "--command q") {
-		t.Errorf("kimi %s", inv.Command)
+	inv = k.Build(TurnSpec{Prompt: "q", Model: "kimi-k3", Effort: "high", SessionID: "session_1"})
+	if !strings.Contains(inv.Command, "exec kimi --prompt q --output-format stream-json --session session_1") ||
+		!strings.Contains(inv.Command, `then export KIMI_MODEL_NAME='kimi-k3'; fi`) || inv.Env["KIMI_MODEL_THINKING_EFFORT"] != "high" ||
+		strings.Contains(inv.Command, "--auto") || k.ChosenSession {
+		t.Errorf("kimi %+v", inv)
 	}
 	v, _ := LookupHarness("mistral")
-	inv = v.Build(TurnSpec{Prompt: "q", Model: "mistral-small-4"})
-	if inv.Env["VIBE_ACTIVE_MODEL"] != "mistral-small-4" || !strings.Contains(inv.Command, "--output streaming") {
-		t.Errorf("vibe %+v", inv)
+	inv = v.Build(TurnSpec{Prompt: "q", Model: "mistral-medium-3.5", Effort: "none"})
+	if !strings.Contains(inv.Command, "exec vibe --prompt q --output streaming --auto-approve --trust --model mistral-medium-3.5 --thinking off") {
+		t.Errorf("vibe new %+v", inv)
+	}
+	inv = v.Build(TurnSpec{Prompt: "q", Model: "mistral-medium-3.5", SessionID: "4c3b"})
+	if !strings.Contains(inv.Command, "--resume 4c3b") || strings.Contains(inv.Command, "--model") {
+		t.Errorf("vibe resume must not pass --model: %s", inv.Command)
 	}
 	p, _ := LookupHarness("prime")
-	inv = p.Build(TurnSpec{Prompt: "q", Effort: "none", SessionID: "/s.jsonl"})
-	if !strings.HasPrefix(inv.Command, "exec prime-agent --mode rpc") || !strings.Contains(inv.Command, "--thinking off") ||
-		!strings.Contains(inv.Command, "--session /s.jsonl") || !strings.Contains(inv.Stdin, `"type":"get_state"`) {
+	inv = p.Build(TurnSpec{Prompt: "q", Effort: "max", SessionID: "/s.jsonl"})
+	if !strings.HasPrefix(inv.Command, "exec prime-agent --mode rpc") || !strings.Contains(inv.Command, "--thinking max") ||
+		!strings.Contains(inv.Command, "--resume /s.jsonl") || !strings.Contains(inv.Stdin, `"type":"get_state"`) || inv.Env["PRIME_AGENT_TELEMETRY"] != "0" {
 		t.Errorf("prime %+v", inv)
+	}
+	pi, _ := LookupHarness("pi")
+	inv = pi.Build(TurnSpec{Prompt: "q", Effort: "max", SessionID: "/s.jsonl"})
+	if !strings.Contains(inv.Command, "--thinking xhigh") || !strings.Contains(inv.Command, "--session /s.jsonl") {
+		t.Errorf("pi %+v", inv)
 	}
 	if !strings.Contains(p.SteerInput("go"), `"type":"steer"`) {
 		t.Error("pi steer command")
@@ -308,7 +321,16 @@ func TestHarnessFiles(t *testing.T) {
 		t.Fatal(b)
 	}
 	decode(t, fs, "~/.pi/agent/mcp.json")
-	decode(t, fs, "~/.prime/agent/settings.json")
+	var ps map[string]map[string]map[string]any
+	json.Unmarshal([]byte(decode(t, fs, "~/.prime/agent/settings.json")), &ps)
+	if l := ps["mcpServers"]["local"]; l["type"] != "stdio" || l["command"] != "env" || fmt.Sprint(l["args"]) != "[K=v node srv.js]" ||
+		ps["mcpServers"]["docs"]["type"] != "http" || ps["mcpServers"]["computer"]["command"] != "ship-agent" {
+		t.Fatalf("prime settings %+v", ps)
+	}
+	if b := decode(t, fs, "~/.vibe/config.toml"); !strings.Contains(b, `transport = "streamable-http"`) ||
+		!strings.Contains(b, `auth = { type = "static", headers = { "Authorization" = "Bearer x" } }`) || !strings.Contains(b, `backend = "mistral"`) {
+		t.Fatal(b)
+	}
 	decode(t, fs, "~/.kimi-code/mcp.json")
 	if b := decode(t, fs, "~/.claude/skills/deploy/SKILL.md"); !strings.HasPrefix(b, "---\nname: deploy\ndescription: Deploy") {
 		t.Fatal(b)
@@ -341,7 +363,7 @@ func TestHarnessEnv(t *testing.T) {
 	off := HarnessEnv(CredentialSetup{Snapshot: snap})
 	if off["CLAUDE_CODE_OAUTH_TOKEN"] != "oat" || off["ANTHROPIC_API_KEY"] != "" || off["OPENAI_API_KEY"] != "sk-oai" ||
 		off["AWS_ACCESS_KEY_ID"] != "AK" || off["STRIPE_KEY"] != "sk_live" || off["STRIPE_KEY_BASE_URL"] != "https://api.stripe.com/v1" ||
-		off["ANTHROPIC_BASE_URL"] != "" || off["KIMI_API_KEY"] != "ms" {
+		off["ANTHROPIC_BASE_URL"] != "" || off["KIMI_MODEL_API_KEY"] != "ms" || off["KIMI_MODEL_BASE_URL"] != "https://api.moonshot.ai/v1" {
 		t.Fatalf("proxy off %+v", off)
 	}
 
@@ -354,7 +376,7 @@ func TestHarnessEnv(t *testing.T) {
 	want := map[string]string{
 		"CLAUDE_CODE_OAUTH_TOKEN": "shipai_t", "ANTHROPIC_BASE_URL": "https://h/ai/anthropic",
 		"OPENAI_API_KEY": "shipai_t", "OPENAI_BASE_URL": "https://h/ai/openai/v1",
-		"MOONSHOT_BASE_URL": "https://h/ai/moonshot/v1", "KIMI_BASE_URL": "https://h/ai/moonshot/v1",
+		"MOONSHOT_BASE_URL": "https://h/ai/moonshot/v1", "KIMI_MODEL_BASE_URL": "https://h/ai/moonshot/v1", "KIMI_MODEL_PROVIDER_TYPE": "kimi",
 		"STRIPE_KEY": "shipai_t", "STRIPE_KEY_BASE_URL": "https://h/ai/custom/STRIPE_KEY",
 		"SHIP_AI_TOKEN": "shipai_t", "SHIP_AI_PROXY_URL": "https://h/ai",
 	}
@@ -370,5 +392,59 @@ func TestHarnessEnv(t *testing.T) {
 	deep := HarnessEnv(CredentialSetup{Snapshot: &credentials.Snapshot{Keys: map[string]credentials.Secret{credentials.DeepSeekAPIKey: {Value: "dk"}}}})
 	if deep["ANTHROPIC_BASE_URL"] != "https://api.deepseek.com/anthropic" || deep["ANTHROPIC_AUTH_TOKEN"] != "dk" || deep["DEEPSEEK_API_KEY"] != "dk" {
 		t.Fatalf("deepseek %+v", deep)
+	}
+}
+
+// Lines captured from real runs of each CLI against a local fake model server.
+func TestParsersOnCapturedOutput(t *testing.T) {
+	kimi := parseAll(&chatParser{name: "kimi"},
+		`{"role":"meta","type":"system.version","version":"2.8.1"}`,
+		`{"role":"assistant","tool_calls":[{"type":"function","id":"call1","function":{"name":"bash","arguments":"{\"command\":\"echo hi\"}"}}]}`,
+		`{"role":"tool","tool_call_id":"call1","content":"[{\"type\":\"text\",\"text\":\"hi\"}]"}`,
+		`{"role":"assistant","content":"Hello from fake"}`,
+		`{"role":"meta","type":"session.resume_hint","session_id":"session_d42f","command":"kimi -r session_d42f","content":"To resume"}`)
+	if got := outTypes(kimi); got != "tool.call,tool.result,message,_session" {
+		t.Fatalf("kimi %s", got)
+	}
+	if kimi[3].Data["id"] != "session_d42f" {
+		t.Fatalf("kimi session %+v", kimi[3])
+	}
+	kp := &chatParser{name: "kimi"}
+	parseAll(kp, `{"type":"error","code":"SESSION_OCCUPIED","message":"session is busy"}`)
+	if f := kp.Finish(1); f[0].Data["error"] != "session is busy" {
+		t.Fatalf("kimi error %+v", f)
+	}
+
+	vp := &vibeParser{seen: map[string]bool{}}
+	vibe := parseAll(vp,
+		`{"id":"user-turn-1","sessionId":"4c3b","turnId":"turn-1","generationStatus":"completed","type":"message","role":"user","content":[{"type":"text","text":"say hi"}],"source":"turn_start"}`,
+		`{"id":"effect-5a","sessionId":"4c3b","turnId":"turn-1","generationStatus":"completed","type":"effect","title":"file_system.bash","detail":{"toolName":"file_system.bash","kind":"shell","input":{"command":"echo hi"}},"state":{"status":"completed","outputText":"hi\n","output":{"stdout":"hi\n"}},"toolCallId":"call1"}`,
+		`{"id":"assistant-0d","sessionId":"4c3b","turnId":"turn-1","generationStatus":"completed","type":"message","role":"assistant","content":[{"type":"text","text":"Hello from fake"}],"source":"harness","outcome":{"type":"committed"}}`)
+	if got := outTypes(vibe); got != "_session,_ack,tool.call,tool.result,message" {
+		t.Fatalf("vibe %s", got)
+	}
+	if vibe[2].Data["name"] != "file_system.bash" || vibe[3].Data["output"] != "hi\n" || vibe[3].Data["isError"] != false {
+		t.Fatalf("vibe tool %+v %+v", vibe[2], vibe[3])
+	}
+	if f := vp.Finish(0); f[0].Type != "turn.completed" || f[0].Data["result"] != "Hello from fake" {
+		t.Fatalf("vibe finish %+v", f)
+	}
+
+	prime := parseAll(&piParser{},
+		`{"type":"response","command":"get_state","success":true,"data":{"sessionFile":"/home/user/.prime/agent/sessions/01a2.jsonl","sessionId":"01a2"}}`,
+		`{"type":"response","command":"prompt","success":true}`,
+		`{"type":"message_end","message":{"role":"custom","content":"[harness-digest]"}}`,
+		`{"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"say hi"}]}}`,
+		`{"type":"message_end","message":{"role":"toolResult","content":[{"type":"text","text":"hi"}]}}`,
+		`{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"Hello from fake"}],"usage":{"input":20,"output":3,"cacheRead":0,"cacheWrite":0,"totalTokens":23,"cost":{"total":0}},"stopReason":"stop"}}`,
+		`{"type":"compaction_start","reason":"threshold"}`,
+		`{"type":"extension_ui_request","id":"uuid-1","method":"confirm","title":"Allow?"}`,
+		`{"type":"extension_ui_request","id":"uuid-2","method":"notify","message":"fyi"}`,
+		`{"type":"agent_end","messages":[]}`)
+	if got := outTypes(prime); got != "_session,_ack,message,_reply,turn.completed" {
+		t.Fatalf("prime %s", got)
+	}
+	if r := str(prime[3].Data, "stdin"); !strings.Contains(r, `"type":"extension_ui_response"`) || !strings.Contains(r, `"id":"uuid-1"`) || !strings.Contains(r, `"cancelled":true`) {
+		t.Fatalf("reply %q", r)
 	}
 }

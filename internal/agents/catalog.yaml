@@ -27,7 +27,7 @@ providers:
       - {id: anthropic/claude-opus-5-5, label: Claude Opus 5.5, efforts: [none, low, medium, high, xhigh]}
       - {id: openai/gpt-6.2-sol, label: GPT-6.2 Sol, efforts: [none, low, medium, high, xhigh]}
       - {id: openai/gpt-6.1-sol, label: GPT-6.1 Sol, efforts: [none, low, medium, high, xhigh]}
-      - {id: mistral/mistral-large-4, label: Mistral Large 4, efforts: [none]}
+      - {id: mistral/mistral-large-latest, label: Mistral Large, efforts: [none]}
       - {id: xai/grok-5, label: Grok 5, efforts: [none, low, high]}
       - {id: openrouter/deepseek/deepseek-v4, label: DeepSeek V4 (OpenRouter), efforts: [none, high]}
       - {id: opencode/kimi-k3, label: Kimi K3 (OpenCode), efforts: [none, high]}
@@ -47,6 +47,6 @@ providers:
   - id: mistral
     label: Mistral Vibe
     models:
-      - {id: mistral-large-4, label: Mistral Large 4, default: true, efforts: [none]}
-      - {id: mistral-medium-3.5, label: Mistral Medium 3.5, efforts: [none]}
-      - {id: mistral-small-4, label: Mistral Small 4, efforts: [none]}
+      # Vibe model aliases (vibe --model): the built-in ones in 3.1.5
+      - {id: mistral-large-4-0, label: Mistral Large 4, default: true, efforts: [none, low, medium, high]}
+      - {id: mistral-medium-3.5, label: Mistral Medium 3.5, efforts: [none, low, medium, high]}

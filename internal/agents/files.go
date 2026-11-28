@@ -321,7 +321,7 @@ func piFiles(names []string, srv map[string]mcpServer, cs CredentialSetup) []age
 	}
 	out := []agentapi.GuestFile{
 		jsonFile("~/.pi/agent/mcp.json", map[string]any{"mcpServers": mcp}, ""),
-		jsonFile("~/.prime/agent/settings.json", map[string]any{"mcpServers": mcp}, ""),
+		jsonFile("~/.prime/agent/settings.json", map[string]any{"mcpServers": primeMCP(names, srv)}, "0600"),
 	}
 	if cs.Proxy {
 		// Point pi's built-in providers at the proxy (the env carries the token as the key).
@@ -340,6 +340,39 @@ func piFiles(names []string, srv map[string]mcpServer, cs CredentialSetup) []age
 			out = append(out, jsonFile("~/.pi/agent/models.json", map[string]any{"providers": prov}, ""),
 				jsonFile("~/.prime/agent/models.json", map[string]any{"providers": prov}, ""))
 		}
+	}
+	return out
+}
+
+// primeMCP is Prime Agent's settings.json format: {"type":"stdio","command","args"} or
+// {"type":"http","url","headers"}. Its env values must name a parent variable
+// ({"K":{"env":"SRC"}}), so literal env goes in through an `env K=V cmd ...` wrapper.
+func primeMCP(names []string, srv map[string]mcpServer) map[string]any {
+	out := map[string]any{}
+	for _, n := range names {
+		s := srv[n]
+		if s.URL != "" {
+			e := map[string]any{"type": "http", "url": s.URL}
+			if len(s.Headers) > 0 {
+				e["headers"] = s.Headers
+			}
+			out[n] = e
+			continue
+		}
+		cmd, args := s.Command, nonNil(s.Args)
+		if len(s.Env) > 0 {
+			keys := make([]string, 0, len(s.Env))
+			for k := range s.Env {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			wrapped := []string{}
+			for _, k := range keys {
+				wrapped = append(wrapped, k+"="+s.Env[k])
+			}
+			cmd, args = "env", append(append(wrapped, s.Command), s.Args...)
+		}
+		out[n] = map[string]any{"type": "stdio", "command": cmd, "args": args}
 	}
 	return out
 }
@@ -397,24 +430,24 @@ func kimiFiles(names []string, srv map[string]mcpServer, cs CredentialSetup) []a
 	}
 	out := []agentapi.GuestFile{jsonFile("~/.kimi-code/mcp.json", map[string]any{"mcpServers": mcp}, "")}
 	if cs.has(credentials.KimiSubscription) { // proxy off only (withheld behind the proxy)
-		out = append(out, file("~/.kimi-code/credentials.json", cs.Snapshot.Keys[credentials.KimiSubscription].Value, "0600"))
+		out = append(out, file("~/.kimi-code/credentials/kimi-code.json", cs.Snapshot.Keys[credentials.KimiSubscription].Value, "0600"))
 	}
 	return out
 }
 
 func vibeFile(names []string, srv map[string]mcpServer, cs CredentialSetup) agentapi.GuestFile {
 	var b strings.Builder
-	b.WriteString("# Written by Ship at sandbox start.\n")
+	b.WriteString("# Written by Ship at sandbox start.\nenable_update_checks = false\nenable_auto_update = false\n")
 	if cs.Proxy && cs.has(credentials.MistralAPIKey) {
-		fmt.Fprintf(&b, "\n[[providers]]\nname = \"mistral\"\napi_base = %s\napi_key_env_var = \"MISTRAL_API_KEY\"\n", tomlStr(cs.proxyURL("mistral")))
+		fmt.Fprintf(&b, "\n[[providers]]\nname = \"mistral\"\napi_base = %s\napi_key_env_var = \"MISTRAL_API_KEY\"\nbackend = \"mistral\"\n", tomlStr(cs.proxyURL("mistral")))
 	}
 	for _, n := range names {
 		s := srv[n]
 		fmt.Fprintf(&b, "\n[[mcp_servers]]\nname = %s\n", tomlStr(n))
 		if s.URL != "" {
-			fmt.Fprintf(&b, "transport = \"http\"\nurl = %s\n", tomlStr(s.URL))
+			fmt.Fprintf(&b, "transport = \"streamable-http\"\nurl = %s\n", tomlStr(s.URL))
 			if len(s.Headers) > 0 {
-				fmt.Fprintf(&b, "headers = %s\n", tomlInline(s.Headers))
+				fmt.Fprintf(&b, "auth = { type = \"static\", headers = %s }\n", tomlInline(s.Headers))
 			}
 		} else {
 			fmt.Fprintf(&b, "transport = \"stdio\"\ncommand = %s\nargs = %s\n", tomlStr(s.Command), tomlArr(nonNil(s.Args)))

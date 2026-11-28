@@ -55,6 +55,7 @@ type Harness struct {
 //
 //	_session  data.id: the native session id to resume later
 //	_ack      a steer message was taken into the turn (claude --replay-user-messages, pi)
+//	_reply    data.stdin: write this to the harness stdin now (pi extension dialog answers)
 type Out struct {
 	Type string
 	Data map[string]any
@@ -63,6 +64,7 @@ type Out struct {
 const (
 	outSession = "_session"
 	outAck     = "_ack"
+	outReply   = "_reply"
 )
 
 // Parser turns harness stdout lines into normalized outputs. A parser may also implement
@@ -88,8 +90,7 @@ func register(h *Harness) {
 }
 
 func init() {
-	for _, h := range []*Harness{claudeHarness(), codexHarness(), piHarness("pi", nil, "pi", "pi"),
-		piHarness("prime", []string{"prime-agent"}, "Prime Agent", "prime-agent"),
+	for _, h := range []*Harness{claudeHarness(), codexHarness(), piHarness(piFlavorPi), piHarness(piFlavorPrime),
 		opencodeHarness(), kimiHarness(), mistralHarness()} {
 		register(h)
 	}
