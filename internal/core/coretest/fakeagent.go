@@ -35,6 +35,10 @@ type FakeAgent struct {
 	keys    []string
 	Synced  int
 	Healthy bool
+	// NoStream makes /v1/desktop/start answer like an image without Selkies.
+	NoStream bool
+	// Desktops records the /v1/desktop/start requests.
+	Desktops []agentapi.DesktopStartRequest
 }
 
 type fakeProc struct {
@@ -288,7 +292,18 @@ func (a *FakeAgent) routes() http.Handler {
 		writeJSON(w, 200, agentapi.Metrics{CPUPercent: 12.5, MemTotalMB: 4096, MemUsedMB: 512, DiskTotalGB: 50, DiskUsedGB: 2, Processes: 42, UptimeSeconds: 10})
 	})
 	m.HandleFunc("POST /v1/desktop/start", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, agentapi.DesktopInfo{OK: true, Display: ":1", NoVNCPort: 6080, VNCPort: 5901, Mode: "desktop", Width: 1280, Height: 800, Ready: true})
+		var req agentapi.DesktopStartRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		a.mu.Lock()
+		a.Desktops = append(a.Desktops, req)
+		noStream := a.NoStream
+		a.mu.Unlock()
+		info := agentapi.DesktopStreamInfo{DesktopInfo: agentapi.DesktopInfo{OK: true, Display: ":1", NoVNCPort: 6080, VNCPort: 5901,
+			Mode: "desktop", Width: 1920, Height: 1080, Ready: true}, Stream: agentapi.StreamVNC}
+		if !noStream {
+			info.Stream, info.StreamPort, info.StreamReady = agentapi.StreamSelkies, agentapi.StreamPort, true
+		}
+		writeJSON(w, 200, info)
 	})
 	m.HandleFunc("GET /v1/forward", func(w http.ResponseWriter, r *http.Request) {
 		port, _ := strconv.Atoi(r.URL.Query().Get("port"))

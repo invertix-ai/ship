@@ -490,12 +490,17 @@ func (s *Server) handleUnhost(w http.ResponseWriter, r *http.Request, p *core.Pr
 	return nil
 }
 
+// handleDesktop starts the desktop. The stream is the body's "stream" or ?stream=
+// (selkies by default, vnc for noVNC).
 func (s *Server) handleDesktop(w http.ResponseWriter, r *http.Request, p *core.Principal) error {
-	var req api.DesktopRequest
+	var req api.DesktopStreamRequest
 	if err := decode(r, &req); err != nil {
 		return err
 	}
-	out, err := s.c.Desktop(r.Context(), p, r.PathValue("id"), req)
+	if q := r.URL.Query().Get("stream"); q != "" {
+		req.Stream = q
+	}
+	out, err := s.c.DesktopStream(r.Context(), p, r.PathValue("id"), req)
 	if err != nil {
 		return err
 	}

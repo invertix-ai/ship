@@ -587,9 +587,14 @@
           if (!ctx.alive()) return;
           var u = safeURL(r.desktopUrl);
           if (!u) { replace(desktopBox, h('p', { class: 'muted' }, r.message || (r.provisioning ? 'The desktop is starting, try again in a few seconds.' : 'No desktop URL returned.'))); return; }
+          // desktopUrl is the low-latency stream (Selkies) when the image has it; novncUrl the fallback.
+          var vnc = r.stream === 'selkies' ? safeURL(r.novncUrl) : null;
           replace(desktopBox,
-            h('div', { class: 'row', style: 'margin:8px 0' }, extLink(u, 'Open in new tab'), r.provisioning ? h('span', { class: 'muted' }, 'still starting, reload the frame if it is blank') : null),
-            h('iframe', { class: 'desktop-frame', src: u, allow: 'clipboard-read; clipboard-write', referrerpolicy: 'no-referrer' }));
+            h('div', { class: 'row', style: 'margin:8px 0' }, extLink(u, 'Open in new tab'),
+              vnc ? extLink(vnc, 'noVNC fallback') : null,
+              r.provisioning ? h('span', { class: 'muted' }, 'still starting, reload the frame if it is blank') : null),
+            h('iframe', { class: 'desktop-frame', src: u, allow: 'clipboard-read; clipboard-write; fullscreen; autoplay; keyboard-map; pointer-lock',
+              allowfullscreen: 'true', referrerpolicy: 'no-referrer' }));
         });
       });
     } }, 'Open desktop');

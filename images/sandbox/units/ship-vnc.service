@@ -9,8 +9,9 @@ EnvironmentFile=-/etc/ship/desktop.env
 Type=simple
 User=user
 Environment=HOME=/home/user
-# Wait for the X socket so x11vnc does not exit early.
+# Wait for the X socket so x11vnc does not exit early. -xrandr follows the resizes the
+# Selkies stream makes (the browser sizes the desktop to its window).
 ExecStartPre=/bin/sh -c 'for i in $$(seq 1 50); do [ -S /tmp/.X11-unix/X1 ] && exit 0; sleep 0.2; done; exit 1'
-ExecStart=/bin/sh -c 'V=; case "$${SHIP_DESKTOP_VIEW_ONLY:-}" in 1|true) V=-viewonly;; esac; exec /usr/bin/x11vnc -display :1 -rfbport 5901 -localhost -forever -shared -nopw -quiet $$V'
+ExecStart=/bin/sh -c 'V=; case "$${SHIP_DESKTOP_VIEW_ONLY:-}" in 1|true) V=-viewonly;; esac; exec /usr/bin/x11vnc -display :1 -rfbport 5901 -localhost -forever -shared -nopw -quiet -xrandr newfbsize $$V'
 Restart=on-failure
 RestartSec=2

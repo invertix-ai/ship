@@ -11,6 +11,8 @@ Group=user
 Environment=DISPLAY=:1
 Environment=HOME=/home/user
 WorkingDirectory=/home/user
+# PulseAudio socket for desktop audio (see desktop-session.sh).
+RuntimeDirectory=ship-pulse
 ExecStart=/usr/local/lib/ship/desktop-session.sh
 Restart=on-failure
 RestartSec=2

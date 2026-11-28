@@ -1,0 +1,19 @@
+[Unit]
+Description=Ship low-latency desktop stream (Selkies, H.264 over WebSocket on 127.0.0.1:6100)
+Requires=ship-desktop.service
+After=ship-desktop.service
+ConditionPathExists=/usr/bin/selkies
+
+[Service]
+# Written by ship-agent: SHIP_DESKTOP_*, SHIP_STREAM_PORT/FPS/ANCESTORS/AUDIO, DISPLAY.
+EnvironmentFile=-/etc/ship/desktop.env
+Type=simple
+User=user
+Group=user
+Environment=HOME=/home/user
+WorkingDirectory=/home/user
+ExecStart=/usr/local/lib/ship/desktop-stream.sh
+Restart=on-failure
+RestartSec=2
+# Encoding is the heavy part of a desktop session; keep the shell and agent responsive.
+Nice=2

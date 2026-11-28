@@ -10,7 +10,7 @@
 #   SHIP_IMAGE_VERSION  written to /etc/ship/image-version (default: date stamp)
 #   SHIP_AGENT_BINARY   optional path of a ship-agent binary to install to /usr/local/bin
 #
-# The script expects its sibling files (units/, desktop-session.sh) next to it.
+# The script expects its sibling files (units/, desktop-session.sh, desktop-stream.sh) next to it.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -233,6 +233,36 @@ install_desktop() {
   # xfce pulls in power and screensaver daemons that are useless headless.
   apt-get purge -y xfce4-power-manager xfce4-screensaver light-locker >/dev/null 2>&1 || true
   install_browser
+  install_streamer
+}
+
+# Selkies: the low-latency desktop stream (H.264 via x264 over one WebSocket port, browser
+# drawn cursor, clipboard, audio, resize). noVNC stays installed as the fallback.
+SELKIES_VERSION=2.2.1
+install_streamer() {
+  log "selkies $SELKIES_VERSION (desktop stream)"
+  try apt_install pulseaudio pulseaudio-utils
+  install -d -m 0755 /etc/pulse/client.conf.d
+  cat >/etc/pulse/client.conf.d/ship.conf <<'EOF'
+# Desktop audio goes to the session's PulseAudio (started by desktop-session.sh), which the
+# desktop stream captures.
+default-server = unix:/run/ship-pulse/native
+autospawn = no
+EOF
+  command -v selkies >/dev/null 2>&1 && return 0
+  local sum
+  case "$ARCH" in
+  amd64) sum=4bc87969acf45951fbf6148b9d7e23717df58411e5a47d361b99b78842caaa8c ;;
+  arm64) sum=dd9564100900cbbd2fe8cd7695c0a211a8c6abc32f2932c15dcfd631ac382dec ;;
+  *)
+    warn "no selkies package for $ARCH"
+    return 0
+    ;;
+  esac
+  local deb="/tmp/selkies-$SELKIES_VERSION-ubuntu24.04-$ARCH.deb"
+  local url="https://github.com/selkies-project/selkies/releases/download/$SELKIES_VERSION/selkies-$SELKIES_VERSION-ubuntu24.04-$ARCH.deb"
+  try bash -c "curl -fsSL -o '$deb' '$url' && echo '$sum  $deb' | sha256sum -c - && apt-get install -y '$deb'"
+  rm -f "$deb"
 }
 
 # ---------------------------------------------------------------- ship files
@@ -240,8 +270,9 @@ install_ship_files() {
   log "ship units and files"
   install -d -m 0755 /etc/ship /usr/local/lib/ship /var/lib/ship-agent
   install -m 0755 "$SCRIPT_DIR/desktop-session.sh" /usr/local/lib/ship/desktop-session.sh
+  install -m 0755 "$SCRIPT_DIR/desktop-stream.sh" /usr/local/lib/ship/desktop-stream.sh
   local u
-  for u in ship-agent ship-ssh-keygen ship-desktop ship-vnc ship-novnc; do
+  for u in ship-agent ship-ssh-keygen ship-desktop ship-vnc ship-novnc ship-stream; do
     install -m 0644 "$SCRIPT_DIR/units/$u.service" "/etc/systemd/system/$u.service"
   done
   if [ -n "${SHIP_AGENT_BINARY:-}" ]; then
@@ -249,7 +280,7 @@ install_ship_files() {
   fi
   systemctl enable ship-agent.service ship-ssh-keygen.service >/dev/null 2>&1 || true
   # Desktop units stay disabled; the agent starts them on demand.
-  systemctl disable ship-desktop.service ship-vnc.service ship-novnc.service >/dev/null 2>&1 || true
+  systemctl disable ship-desktop.service ship-vnc.service ship-novnc.service ship-stream.service >/dev/null 2>&1 || true
   echo "$VERSION" >/etc/ship/image-version
   echo "$TARGET" >/etc/ship/image-target
   # Machine identity is generated per machine on first boot.

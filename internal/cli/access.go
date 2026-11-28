@@ -89,18 +89,30 @@ servers that listen only on 127.0.0.1. --protocol tcp|udp returns a raw host:por
 func (a *App) cmdDesktop() *cobra.Command {
 	var open, browserOnly, public, vnc, viewOnly bool
 	var width, height int
+	var stream string
 	cmd := &cobra.Command{
 		Use:   "desktop [id]",
 		Short: "Start the desktop and print its URL",
+		Long: `Start the desktop and print its URL.
+
+The default stream is Selkies: H.264 video over a WebSocket on the sandbox's HTTPS URL,
+with the pointer drawn by your browser, clipboard, audio, and the desktop resized to
+your window. --stream vnc opens the older noVNC page instead (it always runs as a
+fallback; its URL is "novncUrl" in --json output).`,
 		Example: example("ship desktop sb_f7k2q9hd", "ship desktop sb_f7k2q9hd --open",
+			"ship desktop sb_f7k2q9hd --view-only", "ship desktop sb_f7k2q9hd --stream vnc",
 			"ship desktop sb_f7k2q9hd --browser-only --width 1440 --height 900", "ship desktop sb_f7k2q9hd --vnc --json | jq -r .vncUrl"),
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if _, err := api.NormalizeDesktopStream(stream); err != nil {
+				return err
+			}
 			c, id, err := a.clientAndID(args)
 			if err != nil {
 				return err
 			}
-			d, err := c.Desktop(cmd.Context(), id, &api.DesktopRequest{BrowserOnly: browserOnly, PublicAccess: public, Width: width, Height: height, ViewOnly: viewOnly}, vnc)
+			d, err := c.DesktopStream(cmd.Context(), id, &api.DesktopStreamRequest{Stream: stream,
+				DesktopRequest: api.DesktopRequest{BrowserOnly: browserOnly, PublicAccess: public, Width: width, Height: height, ViewOnly: viewOnly}}, vnc)
 			if err != nil {
 				return err
 			}
@@ -124,7 +136,8 @@ func (a *App) cmdDesktop() *cobra.Command {
 	f.BoolVar(&browserOnly, "browser-only", false, "only a Chrome window, no full desktop")
 	f.BoolVar(&public, "public", false, "URL without access token")
 	f.BoolVar(&vnc, "vnc", false, "also return a websocket URL for your own noVNC client")
-	f.BoolVar(&viewOnly, "view-only", false, "watch without input")
+	f.BoolVar(&viewOnly, "view-only", false, "watch without input (a link safe to share)")
+	f.StringVar(&stream, "stream", "", `stream: "selkies" (default, H.264) or "vnc" (noVNC)`)
 	f.IntVar(&width, "width", 0, "screen width")
 	f.IntVar(&height, "height", 0, "screen height")
 	return cmd

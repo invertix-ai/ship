@@ -175,7 +175,9 @@ chmod +x "$MNT/usr/sbin/policy-rc.d"
 STAGE="$MNT/tmp/ship-provision"
 mkdir -p "$STAGE"
 cp -a "$SANDBOX_DIR/provision.sh" "$SANDBOX_DIR/units" "$STAGE/" 2>/dev/null || true
-[ -f "$SANDBOX_DIR/desktop-session.sh" ] && cp -a "$SANDBOX_DIR/desktop-session.sh" "$STAGE/"
+for f in desktop-session.sh desktop-stream.sh; do
+  if [ -f "$SANDBOX_DIR/$f" ]; then cp -a "$SANDBOX_DIR/$f" "$STAGE/"; fi
+done
 install -m 0755 "$AGENT" "$STAGE/ship-agent"
 
 if [ "$MINIMAL" = 0 ]; then

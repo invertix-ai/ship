@@ -271,10 +271,11 @@ func Bridge(a, b io.ReadWriteCloser) {
 }
 
 // ---------- desktop ----------
+// See desktop_stream.go: the default stream is Selkies (StreamPort), noVNC the fallback.
 
 const NoVNCPort = 6080
 
-func (c *Core) desktopURL(sb *store.Sandbox, viewOnly bool) string {
+func (c *Core) noVNCURL(sb *store.Sandbox, viewOnly bool) string {
 	base := c.PortBaseURL(sb, NoVNCPort)
 	q := url.Values{"autoconnect": {"1"}, "resize": {"remote"}, "path": {"websockify"}}
 	if viewOnly {
@@ -287,45 +288,13 @@ func (c *Core) desktopURL(sb *store.Sandbox, viewOnly bool) string {
 	return base + "vnc.html?" + q.Encode()
 }
 
-// Desktop starts the desktop in the guest and returns a URL to noVNC.
+// Desktop starts the desktop in the guest and returns a URL to the default stream.
 func (c *Core) Desktop(ctx context.Context, p *Principal, ref string, req api.DesktopRequest) (*api.DesktopResponse, error) {
-	sb, err := c.SandboxFor(ctx, p, ref, ActSandboxExec)
+	out, err := c.DesktopStream(ctx, p, ref, api.DesktopStreamRequest{DesktopRequest: req})
 	if err != nil {
 		return nil, err
 	}
-	cl, err := c.AgentClient(ctx, sb.ID)
-	if err != nil {
-		return nil, err
-	}
-	info, err := cl.DesktopStart(ctx, req)
-	if err != nil {
-		return nil, AgentError(err)
-	}
-	sb, err = c.mutate(ctx, sb.ID, func(cur *store.Sandbox) error {
-		cur.DesktopStarted = true
-		out := cur.HostedPorts[:0]
-		for _, x := range cur.HostedPorts {
-			if x.Port != NoVNCPort {
-				out = append(out, x)
-			}
-		}
-		cur.HostedPorts = append(out, store.HostedPort{Port: NoVNCPort, Public: req.PublicAccess, Title: "desktop", Protocol: "http"})
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	u := c.desktopURL(sb, req.ViewOnly)
-	ws := strings.Replace(c.PortBaseURL(sb, NoVNCPort), "http", "ws", 1) + "websockify"
-	if !req.PublicAccess {
-		ws += "?_token=" + c.PortToken(sb, NoVNCPort)
-	}
-	mode := info.Mode
-	if mode == "" {
-		mode = "desktop"
-	}
-	return &api.DesktopResponse{Envelope: api.Envelope{OK: true, Type: "desktop.url"}, Success: true, DesktopURL: &u, VNCURL: &ws,
-		IP: sb.IP, Mode: mode, Provisioning: !info.Ready}, nil
+	return &out.DesktopResponse, nil
 }
 
 // ---------- ssh ----------

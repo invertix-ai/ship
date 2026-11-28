@@ -27,7 +27,9 @@ type desktopState struct {
 	started bool
 	mode    string
 	w, h    int
-	direct  []*exec.Cmd // processes we started ourselves (no systemd units)
+	frames  string                 // frame-ancestors the streamer was started with
+	tokens  *agentapi.StreamTokens // Selkies session tokens in use
+	direct  []*exec.Cmd            // processes we started ourselves (no systemd units)
 	browser *exec.Cmd
 	rec     *exec.Cmd
 	recIn   io.WriteCloser
@@ -36,6 +38,12 @@ type desktopState struct {
 }
 
 var desktopUnits = []string{"ship-desktop.service", "ship-vnc.service", "ship-novnc.service"}
+
+// Default desktop size: 1080p, what the stream is tuned for.
+const (
+	defaultDesktopWidth  = 1920
+	defaultDesktopHeight = 1080
+)
 
 func unitExists(name string) bool {
 	out, err := runOut("systemctl", "list-unit-files", "--no-legend", name)
@@ -74,7 +82,7 @@ func firstExisting(names ...string) string {
 }
 
 func (s *Server) handleDesktopStart(w http.ResponseWriter, r *http.Request) {
-	var req api.DesktopRequest
+	var req agentapi.DesktopStartRequest
 	if r.ContentLength != 0 {
 		if err := decodeBody(r, &req); err != nil {
 			fail(w, err)
@@ -96,11 +104,12 @@ func clampDim(v, def, lo, hi int) int {
 	return max(lo, min(v, hi))
 }
 
-func (s *Server) startDesktop(req api.DesktopRequest) (agentapi.DesktopInfo, error) {
+func (s *Server) startDesktop(req agentapi.DesktopStartRequest) (agentapi.DesktopStreamInfo, error) {
 	d := s.desktop
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	wd, ht := clampDim(req.Width, 1280, 320, 7680), clampDim(req.Height, 800, 240, 4320)
+	fail := func(err error) (agentapi.DesktopStreamInfo, error) { return agentapi.DesktopStreamInfo{}, err }
+	wd, ht := clampDim(req.Width, defaultDesktopWidth, 320, 7680), clampDim(req.Height, defaultDesktopHeight, 240, 4320)
 	mode := "desktop"
 	if req.BrowserOnly {
 		mode = "browser"
@@ -111,39 +120,71 @@ func (s *Server) startDesktop(req api.DesktopRequest) (agentapi.DesktopInfo, err
 	}
 	changed := d.started && (d.w != wd || d.h != ht || d.mode != mode)
 	envFile := fmt.Sprintf("SHIP_DESKTOP_WIDTH=%d\nSHIP_DESKTOP_HEIGHT=%d\nSHIP_DESKTOP_MODE=%s\nSHIP_CHROME_PROFILE=%s\nSHIP_DESKTOP_VIEW_ONLY=%t\nDISPLAY=%s\n",
-		wd, ht, mode, envFileQuote(profile), req.ViewOnly, Display)
+		wd, ht, mode, envFileQuote(profile), req.ViewOnly, Display) + streamEnv(req.FrameAncestors)
 	if err := writeFileAtomic(filepath.Join(s.cfg.EtcShipDir, "desktop.env"), []byte(envFile), 0o644); err != nil {
-		return agentapi.DesktopInfo{}, err
+		return fail(err)
 	}
 	if !s.cfg.System {
-		return agentapi.DesktopInfo{}, errf(http.StatusServiceUnavailable, "desktop_unavailable", "desktop needs the agent to run as root inside a sandbox")
+		return fail(errf(http.StatusServiceUnavailable, "desktop_unavailable", "desktop needs the agent to run as root inside a sandbox"))
 	}
+	// Selkies runs whenever it is installed, whatever stream was asked for: the control
+	// and view-only links and the noVNC fallback then all work at once.
+	stream := selkiesInstalled()
+	if stream {
+		if err := s.writeStreamSecrets(req.StreamTokens); err != nil {
+			return fail(errf(http.StatusInternalServerError, "desktop_failed", "stream tokens: %v", err))
+		}
+	}
+	// The streamer reads frame-ancestors at start only.
+	restartStream := d.started && d.frames != req.FrameAncestors
 	useUnits := unitExists(desktopUnits[0])
 	if useUnits {
+		units := desktopUnits
+		if stream && unitExists(streamUnit) {
+			units = append(append([]string{}, desktopUnits...), streamUnit)
+		}
 		verb := "start"
 		if changed {
 			verb = "restart"
 		}
-		if err := runQuiet("systemctl", append([]string{verb}, desktopUnits...)...); err != nil {
-			return agentapi.DesktopInfo{}, errf(http.StatusInternalServerError, "desktop_failed", "%v", err)
+		if err := runQuiet("systemctl", append([]string{verb}, units...)...); err != nil {
+			return fail(errf(http.StatusInternalServerError, "desktop_failed", "%v", err))
+		}
+		if restartStream && !changed && len(units) > len(desktopUnits) {
+			_ = runQuiet("systemctl", "restart", streamUnit)
 		}
 	} else {
-		if changed {
+		if changed || restartStream {
 			d.stopDirect()
 		}
 		if err := s.startDirect(wd, ht, mode, req.ViewOnly); err != nil {
-			return agentapi.DesktopInfo{}, errf(http.StatusInternalServerError, "desktop_failed", "%v", err)
+			return fail(errf(http.StatusInternalServerError, "desktop_failed", "%v", err))
+		}
+		if stream {
+			if err := s.startStreamDirect(); err != nil {
+				return fail(errf(http.StatusInternalServerError, "desktop_failed", "stream: %v", err))
+			}
 		}
 	}
 	waitFor(15*time.Second, func() bool { return xReady(Display) })
 	if mode == "browser" {
 		if err := s.ensureBrowser(profile, wd, ht, changed); err != nil {
-			return agentapi.DesktopInfo{}, errf(http.StatusInternalServerError, "desktop_failed", "browser: %v", err)
+			return fail(errf(http.StatusInternalServerError, "desktop_failed", "browser: %v", err))
 		}
 	}
 	ready := waitFor(15*time.Second, func() bool { return portOpen("127.0.0.1:" + strconv.Itoa(novncPort)) })
-	d.started, d.w, d.h, d.mode = true, wd, ht, mode
-	return agentapi.DesktopInfo{OK: true, Display: Display, NoVNCPort: novncPort, VNCPort: vncPort, Mode: mode, Width: wd, Height: ht, Ready: ready}, nil
+	info := agentapi.DesktopStreamInfo{
+		DesktopInfo: agentapi.DesktopInfo{OK: true, Display: Display, NoVNCPort: novncPort, VNCPort: vncPort, Mode: mode, Width: wd, Height: ht, Ready: ready},
+		Stream:      agentapi.StreamVNC,
+	}
+	if stream {
+		info.Stream, info.StreamPort = agentapi.StreamSelkies, agentapi.StreamPort
+		info.StreamReady = waitFor(20*time.Second, func() bool { return portOpen("127.0.0.1:" + strconv.Itoa(agentapi.StreamPort)) })
+		// The page the caller opens is the stream; "ready" follows it.
+		info.Ready = info.StreamReady
+	}
+	d.started, d.w, d.h, d.mode, d.frames = true, wd, ht, mode, req.FrameAncestors
+	return info, nil
 }
 
 // spawn starts a long-running helper in its own session.
@@ -186,13 +227,22 @@ func (s *Server) startDirect(w, h int, mode string, viewOnly bool) error {
 		if x == "" {
 			return fmt.Errorf("Xvfb is not installed")
 		}
-		cmd, err := s.spawn(false, x, Display, "-screen", "0", fmt.Sprintf("%dx%dx24", w, h), "-nolisten", "tcp", "-ac")
+		// With the Selkies stream the browser resizes the screen; Xvfb cannot grow past
+		// its first framebuffer, so it starts at 4K and is set to w x h below.
+		fw, fh := w, h
+		if selkiesInstalled() {
+			fw, fh = max(w, 3840), max(h, 2160)
+		}
+		cmd, err := s.spawn(false, x, Display, "-screen", "0", fmt.Sprintf("%dx%dx24", fw, fh), "-nolisten", "tcp", "-ac", "+extension", "RANDR")
 		if err != nil {
 			return err
 		}
 		d.direct = append(d.direct, cmd)
 		if !waitFor(10*time.Second, func() bool { return xReady(Display) }) {
 			return fmt.Errorf("Xvfb did not start")
+		}
+		if fw != w || fh != h {
+			resizeDisplay(w, h)
 		}
 		if mode == "desktop" {
 			if sess := firstExisting("startxfce4", "openbox-session", "openbox"); sess != "" {
@@ -204,7 +254,7 @@ func (s *Server) startDirect(w, h int, mode string, viewOnly bool) error {
 	}
 	if !portOpen("127.0.0.1:" + strconv.Itoa(vncPort)) {
 		if v := firstExisting("x11vnc"); v != "" {
-			args := []string{"-display", Display, "-forever", "-shared", "-rfbport", strconv.Itoa(vncPort), "-nopw", "-quiet", "-localhost"}
+			args := []string{"-display", Display, "-forever", "-shared", "-rfbport", strconv.Itoa(vncPort), "-nopw", "-quiet", "-localhost", "-xrandr", "newfbsize"}
 			if viewOnly {
 				args = append(args, "-viewonly")
 			}

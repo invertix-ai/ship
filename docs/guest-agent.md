@@ -54,7 +54,8 @@ WantedBy=multi-user.target
 | `/etc/ship/config.json` | last applied `agentapi.Config` (0600) |
 | `/etc/ship/env` | config env, `KEY="value"` (systemd `EnvironmentFile` compatible) |
 | `/etc/profile.d/ship.sh` | the same env as `export KEY='value'` for login shells |
-| `/etc/ship/desktop.env` | size / mode of the last `/v1/desktop/start` (read by the desktop units) |
+| `/etc/ship/desktop.env` | size / mode / stream settings of the last `/v1/desktop/start` (read by the desktop units) |
+| `/etc/ship/stream-tokens.json`, `/etc/ship/stream-master-token` | Selkies session tokens and control token (0600, owned by `user`) |
 | `/etc/ship/desktop-background.png` | `desktopBackgroundPng` from the config |
 | `/var/lib/ship-agent/history/<commandId>.json` | one record per command (all modes) |
 | `/var/lib/ship-agent/processes/<commandId>/{stdout,stderr}.log` | command output |
@@ -106,9 +107,16 @@ WantedBy=multi-user.target
   generation is new, runs each repo `setupScript` (in the repo) and the main `setupScript`
   (in home) with `bash -l` as `user`. With `setupBlocking` (or a blocking repo script) the
   call waits for the job. A job interrupted by an agent restart is reported as failed.
-* **Desktop**: starts `ship-desktop.service`, `ship-vnc.service` and `ship-novnc.service`
-  when they exist (restart when size or mode changed), else starts Xvfb `:1`, an xfce4 or
-  openbox session, x11vnc on 5901 and websockify/noVNC on 6080 directly. `browserOnly`
+* **Desktop**: starts `ship-desktop.service`, `ship-vnc.service`, `ship-novnc.service` and,
+  when Selkies is installed, `ship-stream.service` (restart when size or mode changed), else
+  starts Xvfb `:1`, an xfce4 or openbox session, x11vnc on 5901, websockify/noVNC on 6080 and
+  `desktop-stream.sh` directly. The default size is 1920x1080. The low-latency stream is
+  Selkies on 127.0.0.1:6100 (H.264 by x264 over one WebSocket, browser drawn cursor,
+  clipboard, audio from the session's PulseAudio, resize to the browser window). The
+  request (`agentapi.DesktopStartRequest`) carries the Selkies session tokens (control and
+  view-only roles), which the agent writes to `/etc/ship/stream-tokens.json` (Selkies
+  reloads it on change), and the dashboard origin for `frame-ancestors`. The reply
+  (`agentapi.DesktopStreamInfo`) says whether the stream is served (`stream: selkies|vnc`). `browserOnly`
   launches Chrome or Chromium in kiosk mode with `--user-data-dir=~/.config/ship-chrome/<profile>`.
   Screenshots try ImageMagick `import`, then `scrot`, then `xwd` with a built-in converter.
   Recording uses ffmpeg x11grab (default `~/recordings/recording-<time>.mp4`), stopped
