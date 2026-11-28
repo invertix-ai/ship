@@ -21,9 +21,29 @@
     {
       "Sid": "ShipManageOnlyTaggedInstances",
       "Effect": "Allow",
-      "Action": ["ec2:StopInstances", "ec2:StartInstances", "ec2:TerminateInstances", "ec2:RebootInstances"],
+      "Action": [
+        "ec2:StopInstances",
+        "ec2:StartInstances",
+        "ec2:TerminateInstances",
+        "ec2:RebootInstances"
+      ],
       "Resource": "*",
-      "Condition": {"StringEquals": {"aws:ResourceTag/app": "ship"}}
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/app": "ship"
+        }
+      }
+    },
+    {
+      "Sid": "ShipSpotServiceLinkedRole",
+      "Effect": "Allow",
+      "Action": "iam:CreateServiceLinkedRole",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "iam:AWSServiceName": "spot.amazonaws.com"
+        }
+      }
     }
   ]
 }
