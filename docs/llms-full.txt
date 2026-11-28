@@ -67,7 +67,7 @@ Last updated 2026-11-27.
   code), a real OpenSSH client through `ship ssh-proxy` and the SSH tunnel, the `ship` CLI
   (login, new, exec, scp, host, snapshot, fork, list, delete), `ship mcp` over stdio
   (tools/list, sandbox_list, exec), and the Python SDK (create, exec, files, stream, stop,
-  resume, fork, delete). The TypeScript SDK passes the same script against shipd with the fake driver.
+  resume, fork, delete). The TypeScript SDK passes the same script against real Docker sandboxes.
 * **Docker driver** against Docker Desktop with the slim image and the real agent: the full
   conformance suite (start, snapshot, pause, tree/read, resume reusing the container, start from
   snapshot, restart, network deny/allow/open, saved snapshot after disk delete), also with forced
