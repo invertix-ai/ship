@@ -1,0 +1,98 @@
+{
+  "ship": {
+    "provider": "ship",
+    "api_rtt_p50": 0.005504443499376066,
+    "create_ready": [
+      10.146584815000097,
+      10.025434694998694,
+      10.489946612000494
+    ],
+    "first_exec": [
+      0.018049305999738863,
+      0.03976373399927979,
+      0.017669606000708882
+    ],
+    "exec_rtt_p50": 0.010830325500137405,
+    "exec_rtt_p95": 0.013212557301085327,
+    "machine": [
+      "4",
+      "7937",
+      "6.8.0-147-generic",
+      "model name\t: Intel(R) Xeon(R) 6975P-C"
+    ],
+    "cpu_single": {
+      "value": 1.0650591850280762,
+      "wall": 1.0946534299982886,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "cpu_multi": {
+      "value": 1.3960862159729004,
+      "wall": 1.456509288000234,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "disk_write": {
+      "value": 1187.9301220714672,
+      "wall": 0.9836747230001492,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "small_files": {
+      "value": 0.2902486324310303,
+      "wall": 0.3246979810028279,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "net_download": {
+      "value": 155.000176,
+      "wall": 5.434645105000527,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "git_clone": {
+      "value": 0.4493727684020996,
+      "wall": 0.47904192799978773,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "npm_install": {
+      "value": 7.350689888000488,
+      "wall": 7.381266594999033,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "pip_install": {
+      "value": 0.4358348846435547,
+      "wall": 0.46911197299777996,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "agent_task": {
+      "value": 6.026720285415649,
+      "wall": 6.074935098000424,
+      "exit": 0,
+      "extra": [
+        "rc=0"
+      ],
+      "stderr": ""
+    },
+    "fork_ready": 3.018005534002441,
+    "fork_has_state": true,
+    "stop": 0.8230585380006232,
+    "resume_ready": 0.15936580400011735,
+    "resume_kept_disk": true
+  },
+  "boat": {
+    "provider": "boat",
+    "error": "boat POST /sandboxes/bx_9nkjfwvu/fork?wait=1: HTTP 403: {\"ok\":false,\"type\":\"sandbox.error\",\"status\":403,\"code\":\"api_key_action_forbidden\",\"message\":\"This API key cannot perform sandbox.fork.\",\"error\":{\"code\":\"api_key_action_forbidden\",\"message\":\"This API key cannot perform sandbox.fork.\",\"status\":403,\"details\":{\"error\":\"api_key_action_forbidden\",\"message"
+  }
+}

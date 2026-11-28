@@ -1,0 +1,89 @@
+{
+  "boat": {
+    "provider": "boat",
+    "api_rtt_p50": 0.3578884915004892,
+    "create_ready": [
+      1.3173208650005108
+    ],
+    "first_exec": [
+      0.2662060599977849
+    ],
+    "exec_rtt_p50": 0.21885465750165167,
+    "exec_rtt_p95": 0.2802543367528415,
+    "machine": [
+      "4",
+      "7941",
+      "6.8.0-117-generic",
+      "model name\t: AMD EPYC"
+    ],
+    "cpu_single": {
+      "value": 0.8554141521453857,
+      "wall": 1.0761391279993404,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "cpu_multi": {
+      "value": 1.1218092441558838,
+      "wall": 1.3396914490003837,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "disk_write": {
+      "value": 976.1963772042432,
+      "wall": 1.3489811529980216,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "small_files": {
+      "value": 0.37626099586486816,
+      "wall": 0.6099859809983172,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "net_download": {
+      "value": 900.54836,
+      "wall": 1.1485862919980718,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "git_clone": {
+      "value": 1.0811254978179932,
+      "wall": 1.297494620001089,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "npm_install": {
+      "value": 7.102670907974243,
+      "wall": 7.398241175000294,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "pip_install": {
+      "value": 0.4014737606048584,
+      "wall": 0.6293040529999416,
+      "exit": 0,
+      "extra": [],
+      "stderr": ""
+    },
+    "agent_task": {
+      "value": 3.769503116607666,
+      "wall": 4.0373474180014455,
+      "exit": 0,
+      "extra": [
+        "rc=0"
+      ],
+      "stderr": ""
+    },
+    "fork_ready": null,
+    "stop": 7.49158107400217,
+    "resume_ready": 0.8702891419998195,
+    "resume_kept_disk": true
+  }
+}
