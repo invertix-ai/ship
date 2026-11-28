@@ -1,0 +1,29 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ShipLaunchAndInspect",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:Describe*",
+        "ec2:RunInstances",
+        "ec2:CreateTags",
+        "ec2:CreateSecurityGroup",
+        "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:ImportKeyPair",
+        "ec2:ModifyInstanceCpuOptions",
+        "ssm:GetParameter",
+        "pricing:GetProducts",
+        "sts:GetCallerIdentity"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ShipManageOnlyTaggedInstances",
+      "Effect": "Allow",
+      "Action": ["ec2:StopInstances", "ec2:StartInstances", "ec2:TerminateInstances", "ec2:RebootInstances"],
+      "Resource": "*",
+      "Condition": {"StringEquals": {"aws:ResourceTag/app": "ship"}}
+    }
+  ]
+}

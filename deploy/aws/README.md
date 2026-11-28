@@ -44,3 +44,21 @@ aws ec2 terminate-instances --region us-east-1 --instance-ids <id>
 ```
 
 Both volumes are deleted with the instance.
+
+## Several AWS accounts
+
+Give each account its own named profile in `~/.aws/credentials` (create an IAM user with
+`deploy/aws/iam-policy.json` in each account):
+
+```ini
+[ship-dev]
+aws_access_key_id = AKIA...
+aws_secret_access_key = ...
+
+[ship-prod]
+aws_access_key_id = AKIA...
+aws_secret_access_key = ...
+```
+
+Pick one per run: `deploy/aws/launch.sh --profile ship-dev ...` (or `export AWS_PROFILE=ship-dev`).
+Instances are tagged `app=ship`, and the policy only lets the key stop or terminate tagged instances.

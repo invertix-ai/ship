@@ -10,6 +10,7 @@
 #        --zfs-device /dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_<vol> --build-image
 #
 # Options:
+#   --profile P       AWS CLI profile (account) to use (default: AWS_PROFILE or default)
 #   --region R        AWS region (default us-east-1)
 #   --type T          instance type (default m8i.xlarge: 4 vCPU, 16 GiB)
 #   --spot            use a one-time spot instance (much cheaper, can be reclaimed)
@@ -24,6 +25,7 @@ set -euo pipefail
 REGION=us-east-1 TYPE=m8i.xlarge SPOT=0 KEY_NAME="" PUBKEY="" ROOT_GB=60 DATA_GB=200 CIDR="" NAME=ship-host
 while [ $# -gt 0 ]; do
   case "$1" in
+  --profile) export AWS_PROFILE="$2"; shift ;;
   --region) REGION="$2"; shift ;;
   --type) TYPE="$2"; shift ;;
   --spot) SPOT=1 ;;
@@ -77,4 +79,4 @@ ID="$(aws ec2 run-instances --image-id "$AMI" --instance-type "$TYPE" --key-name
 aws ec2 wait instance-running --instance-ids "$ID"
 IP="$(aws ec2 describe-instances --instance-ids "$ID" --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)"
 echo "instance $ID running at $IP (ssh ubuntu@$IP)"
-echo "terminate with: aws ec2 terminate-instances --region $REGION --instance-ids $ID"
+echo "terminate with: aws ec2 terminate-instances ${AWS_PROFILE:+--profile $AWS_PROFILE }--region $REGION --instance-ids $ID"
