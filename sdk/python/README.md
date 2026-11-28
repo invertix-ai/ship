@@ -87,7 +87,8 @@ sb.files.download_dir("/home/user/out", "./out")
 sb.exec("python3 -m http.server 3000 >/dev/null 2>&1 &")
 port = sb.host(3000)                 # private URL with ?_token=; host(3000, public=True) for open
 print(port.url)
-print(sb.desktop().desktop_url)      # browser desktop (noVNC)
+print(sb.desktop().desktop_url)      # browser desktop (Selkies H.264 stream; novnc_url is the fallback)
+print(sb.desktop(view_only=True).desktop_url)  # watch-only link; stream="vnc" opens noVNC
 info = sb.ssh_key((Path.home() / ".ssh/id_ed25519.pub").read_text())
 sb.network.set("allow", allow=["pypi.org", "*.github.com"])
 ```

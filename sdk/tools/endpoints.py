@@ -130,7 +130,7 @@ ENDPOINTS: List[EP] = [
     EP("POST", SB + "/host", "hostPort", "access", "Expose a port on a URL", request="HostRequest", response="HostResponse"),
     EP("GET", SB + "/host", "listHostedPorts", "access", "Exposed ports", response="HostListResponse"),
     EP("DELETE", SB + "/host/{port}", "unhostPort", "access", "Stop exposing a port", response="SimpleResponse"),
-    EP("POST", SB + "/desktop", "openDesktop", "access", "Start the desktop and get its URL", request="DesktopRequest", response="DesktopResponse", query=[Q("vnc", "boolean")]),
+    EP("POST", SB + "/desktop", "openDesktop", "access", "Start the desktop and get its URL", request="DesktopStreamRequest", response="DesktopStreamResponse", query=[Q("vnc", "boolean"), Q("stream", "string")]),
     EP("GET", SB + "/desktop/screenshot", "desktopScreenshot", "access", "PNG screenshot of the desktop", flags=("binary",)),
     EP("POST", SB + "/sshkey", "addSshKey", "access", "Authorize an SSH public key", request="SSHKeyRequest", response="SSHKeyResponse"),
     EP("GET", SB + "/network", "getNetwork", "access", "Network policy", response="NetworkResponse"),

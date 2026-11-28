@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 from datetime import timezone
 
 import httpx
@@ -378,3 +379,21 @@ def test_async_run_command(aship: AsyncShip, api: FakeAPI):
         assert out.stdout == "ok" and out.exit_code == 0
 
     asyncio.run(main())
+
+
+def test_desktop_stream(ship: Ship, api: FakeAPI):
+    api.on("POST", "/sandboxes", {"ok": True, "sandbox": sandbox_json()})
+    api.on("POST", "/sandboxes/{id}/desktop", {
+        "ok": True, "type": "desktop.url", "success": True, "mode": "desktop", "provisioning": False,
+        "desktopUrl": "https://sb-6100.example/?token=c", "stream": "selkies",
+        "novncUrl": "https://sb-6080.example/vnc.html"})
+    sb = ship.create()
+    d = sb.desktop(view_only=True, resize=True)
+    assert d.stream == "selkies"
+    assert d.desktop_url == "https://sb-6100.example/?token=c"
+    assert d.novnc_url == "https://sb-6080.example/vnc.html"
+    body = json.loads(api.calls("POST", "/sandboxes/sb_1/desktop")[0].content)
+    assert body == {"viewOnly": True, "resize": True}  # no stream: the server default (selkies)
+    sb.desktop(stream="vnc")
+    body = json.loads(api.calls("POST", "/sandboxes/sb_1/desktop")[1].content)
+    assert body == {"stream": "vnc"}

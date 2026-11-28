@@ -251,3 +251,22 @@ test("org header and ok:false body", async () => {
   assert.equal(api.requests[0].headers.get("x-ship-org"), "acme");
   await assert.rejects(ship.me(), /weird/);
 });
+
+test("desktop: stream option and the stream answer", async () => {
+  const api = new FakeAPI()
+    .on("POST", "/sandboxes", { ok: true, sandbox: sandboxJSON() })
+    .on("POST", "/sandboxes/{id}/desktop", {
+      ok: true, type: "desktop.url", success: true, mode: "desktop", provisioning: false, ip: null,
+      desktopUrl: "https://sb-6100.example/?token=c", stream: "selkies", novncUrl: "https://sb-6080.example/vnc.html",
+    });
+  const ship = makeShip(api);
+  const sb = await ship.create();
+  const d = await sb.desktop({ viewOnly: true, resize: true });
+  assert.equal(d.stream, "selkies");
+  assert.equal(d.novncUrl, "https://sb-6080.example/vnc.html");
+  assert.deepEqual(api.calls("POST", "/sandboxes/sb_1/desktop")[0].json(), { viewOnly: true, resize: true });
+  await sb.desktop({ stream: "vnc", vnc: true });
+  const second = api.calls("POST", "/sandboxes/sb_1/desktop")[1];
+  assert.deepEqual(second.json(), { stream: "vnc" });
+  assert.equal(second.url.searchParams.get("vnc"), "true");
+});

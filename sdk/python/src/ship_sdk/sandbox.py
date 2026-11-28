@@ -603,12 +603,19 @@ class Sandbox:
 
     @op
     def desktop(self, *, public_access: bool = False, browser_only: bool = False, chrome_profile: Optional[str] = None,
-                width: Optional[int] = None, height: Optional[int] = None, view_only: bool = False, vnc: bool = False) -> Any:
-        """Start the desktop and return its URL (DesktopResponse)."""
+                width: Optional[int] = None, height: Optional[int] = None, view_only: bool = False, vnc: bool = False,
+                stream: Optional[str] = None, resize: bool = False) -> Any:
+        """Start the desktop and return its URL (DesktopStreamResponse).
+
+        stream: "selkies" (default: H.264 over WebSocket, low latency) or "vnc" (noVNC).
+        The answer's ``stream`` says which one is served and ``novnc_url`` is the fallback.
+        resize: let the browser resize the desktop to its window (default: fixed size, scaled).
+        """
         payload = clean({"publicAccess": public_access or None, "browserOnly": browser_only or None, "chromeProfile": chrome_profile,
-                         "width": width, "height": height, "viewOnly": view_only or None})
+                         "width": width, "height": height, "viewOnly": view_only or None, "stream": stream,
+                         "resize": resize or None})
         body = yield Req("POST", self._p("desktop"), json=payload, params=query(vnc=vnc))
-        return models.DesktopResponse.from_dict(body)
+        return models.DesktopStreamResponse.from_dict(body)
 
     @op
     def screenshot(self) -> Any:

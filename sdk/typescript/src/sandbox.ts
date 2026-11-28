@@ -567,8 +567,12 @@ export class Sandbox {
     await this.http.json({ method: "DELETE", path: this.p(`/host/${port}`) });
   }
 
-  /** Start the desktop and get its URL. */
-  desktop(o: T.DesktopRequest & { vnc?: boolean } = {}): Promise<T.DesktopResponse> {
+  /**
+   * Start the desktop and get its URL. `stream` is "selkies" (default: H.264 over
+   * WebSocket, low latency) or "vnc" (noVNC); the answer's `stream` says which one is
+   * served and `novncUrl` is the fallback. `resize` lets the browser resize the desktop.
+   */
+  desktop(o: T.DesktopStreamRequest & { vnc?: boolean } = {}): Promise<T.DesktopStreamResponse> {
     const { vnc, ...body } = o;
     return this.http.json({ method: "POST", path: this.p("/desktop"), query: { vnc }, body });
   }

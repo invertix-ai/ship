@@ -77,7 +77,8 @@ await sb.files.upload("/home/user/big.tar", bytes);         // raw bytes, no siz
 const tar = await sb.files.downloadDir("/home/user/out");   // a folder comes back as a tar
 
 const port = await sb.host(3000);                           // private URL with ?_token=
-const desk = await sb.desktop();
+const desk = await sb.desktop();                            // Selkies H.264 stream; desk.novncUrl is the fallback
+const watch = await sb.desktop({ viewOnly: true });         // watch-only link; { stream: "vnc" } opens noVNC
 await sb.sshKey(publicKey);
 await sb.network.set({ mode: "allow", allow: ["registry.npmjs.org"] });
 ```

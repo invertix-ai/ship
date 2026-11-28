@@ -51,9 +51,9 @@ client on a laptop about 30 ms away, desktop at 1920x1080:
 | Chrome scrolling a Wikipedia article | 60.0 fps | 3.7 Mbit/s | 37% of one core | about 21% of 4 vCPU |
 | still desktop, viewer connected | 60 fps (empty frames) | 0.04 Mbit/s | 27% of one core | about 8% of 4 vCPU |
 
-Key press to the changed frame arriving at the client: p50 about 53 ms when the network
-round trip was about 50 ms, so the sandbox side (input, capture, encode) adds only a few
-milliseconds.
+Frames go out as soon as they are encoded (no buffering beyond the WebSocket), so input
+latency is the network round trip plus a frame or two. A browser-side measurement of
+input latency (Selkies' stats panel in a visible tab) is still to be taken.
 
 The settings live in `images/sandbox/desktop-stream.sh`.
 

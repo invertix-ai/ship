@@ -1974,20 +1974,24 @@ paths:
           in: query
           schema:
             type: boolean
+        - name: stream
+          in: query
+          schema:
+            type: string
         - "$ref": "#/components/parameters/Org"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              "$ref": "#/components/schemas/DesktopRequest"
+              "$ref": "#/components/schemas/DesktopStreamRequest"
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/DesktopResponse"
+                "$ref": "#/components/schemas/DesktopStreamResponse"
         "4XX":
           "$ref": "#/components/responses/Error"
         "5XX":
@@ -4369,6 +4373,460 @@ components:
         - pollToken
         - expiresAt
         - interval
+    CIConnectRequest:
+      type: object
+      description: "CIConnectRequest: without Token, returns the GitHub App install URL. With Token (a fine-grained PAT with Administration and Webhooks write on Repo), connects that one repo."
+      properties:
+        org:
+          type: string
+        account:
+          type: string
+        orgApp:
+          type: boolean
+        token:
+          type: string
+        repo:
+          type: string
+          description: "owner/name, with Token"
+    CIConnectResponse:
+      type: object
+      description: "Envelope type: ci.connect."
+      properties:
+        ok:
+          type: boolean
+        type:
+          type: string
+        installUrl:
+          type: string
+        installation:
+          oneOf:
+            - "$ref": "#/components/schemas/CIInstallation"
+            - type: "null"
+      required:
+        - ok
+        - type
+    CICounts:
+      type: object
+      properties:
+        all:
+          type: integer
+        active:
+          type: integer
+        failed:
+          type: integer
+      required:
+        - all
+        - active
+        - failed
+    CIDay:
+      type: object
+      properties:
+        day:
+          type: string
+        success:
+          type: integer
+        failure:
+          type: integer
+        other:
+          type: integer
+      required:
+        - day
+        - success
+        - failure
+        - other
+    CIFilter:
+      type: object
+      properties:
+        account:
+          type:
+            - string
+            - "null"
+        repo:
+          type:
+            - string
+            - "null"
+        state:
+          type: string
+          description: "all | active | failed"
+      required:
+        - account
+        - repo
+        - state
+    CIInstallation:
+      type: object
+      properties:
+        id:
+          type: string
+        accountLogin:
+          type: string
+        accountType:
+          type: string
+          description: "Organization | User"
+        teamId:
+          type:
+            - string
+            - "null"
+        allowPublicRepos:
+          type: boolean
+        publicRepoUsers:
+          type: array
+          items:
+            type: string
+        manageUrl:
+          type: string
+        repositories:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CIRepository"
+      required:
+        - id
+        - accountLogin
+        - accountType
+        - teamId
+        - allowPublicRepos
+        - publicRepoUsers
+        - manageUrl
+        - repositories
+    CIJob:
+      type: object
+      properties:
+        id:
+          type: string
+        repo:
+          type: string
+          description: owner/name
+        runId:
+          type: string
+        jobName:
+          type: string
+        workflowName:
+          type:
+            - string
+            - "null"
+        headBranch:
+          type:
+            - string
+            - "null"
+        headSha:
+          type:
+            - string
+            - "null"
+        htmlUrl:
+          type:
+            - string
+            - "null"
+        label:
+          type: string
+        machineClass:
+          type: string
+          description: "small | default | large | xlarge"
+        state:
+          type: string
+        error:
+          type:
+            - string
+            - "null"
+        sandboxId:
+          type:
+            - string
+            - "null"
+        sandboxState:
+          type:
+            - string
+            - "null"
+          description: "live | busy | kept | deleted"
+        queuedAt:
+          type: string
+          format: date-time
+        runStartedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        finishedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        waitSeconds:
+          type:
+            - number
+            - "null"
+        runSeconds:
+          type:
+            - number
+            - "null"
+        costDollars:
+          type:
+            - number
+            - "null"
+      required:
+        - id
+        - repo
+        - runId
+        - jobName
+        - workflowName
+        - headBranch
+        - headSha
+        - htmlUrl
+        - label
+        - machineClass
+        - state
+        - error
+        - sandboxId
+        - sandboxState
+        - queuedAt
+        - runStartedAt
+        - finishedAt
+        - waitSeconds
+        - runSeconds
+        - costDollars
+    CIJobResponse:
+      type: object
+      description: "Envelope type: ci.job."
+      properties:
+        ok:
+          type: boolean
+        type:
+          type: string
+        job:
+          "$ref": "#/components/schemas/CIJob"
+      required:
+        - ok
+        - type
+        - job
+    CILogResponse:
+      type: object
+      description: "Envelope type: ci.log."
+      properties:
+        ok:
+          type: boolean
+        type:
+          type: string
+        log:
+          type: string
+      required:
+        - ok
+        - type
+        - log
+    CIOverview:
+      type: object
+      description: "Envelope type: ci.overview."
+      properties:
+        ok:
+          type: boolean
+        type:
+          type: string
+        setup:
+          "$ref": "#/components/schemas/CISetup"
+        installations:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CIInstallation"
+        filter:
+          "$ref": "#/components/schemas/CIFilter"
+        counts:
+          "$ref": "#/components/schemas/CICounts"
+        stats:
+          allOf:
+            - "$ref": "#/components/schemas/CIStats"
+          description: last 7 days
+        jobs:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CIJob"
+      required:
+        - ok
+        - type
+        - setup
+        - installations
+        - filter
+        - counts
+        - stats
+        - jobs
+    CIProblem:
+      type: object
+      properties:
+        jobId:
+          type: string
+        repo:
+          type: string
+        message:
+          type: string
+        at:
+          type: string
+          format: date-time
+        count:
+          type: integer
+      required:
+        - jobId
+        - repo
+        - message
+        - at
+        - count
+    CIPublicRequest:
+      type: object
+      description: "CIPublicRequest.Users accepts a list or a comma separated string (\"me, @a-teammate\")."
+      properties:
+        account:
+          type: string
+        allow:
+          type:
+            - boolean
+            - "null"
+          description: "nil: only show the setting"
+        users:
+          type: array
+          items:
+            type: string
+        dryRun:
+          type: boolean
+        org:
+          type: string
+      required:
+        - account
+    CIPublicResponse:
+      type: object
+      description: "Envelope type: ci.public."
+      properties:
+        ok:
+          type: boolean
+        type:
+          type: string
+        allowPublicRepos:
+          type: boolean
+        publicRepoUsers:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CIPublicUser"
+      required:
+        - ok
+        - type
+        - allowPublicRepos
+        - publicRepoUsers
+    CIPublicUser:
+      type: object
+      properties:
+        login:
+          type: string
+        avatarUrl:
+          type:
+            - string
+            - "null"
+      required:
+        - login
+        - avatarUrl
+    CIRepository:
+      type: object
+      properties:
+        fullName:
+          type: string
+        private:
+          type: boolean
+        htmlUrl:
+          type: string
+        status:
+          type: string
+          description: "ready | public-off | public-users"
+        jobs7d:
+          type: integer
+        lastState:
+          type:
+            - string
+            - "null"
+        lastAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        lastError:
+          type:
+            - string
+            - "null"
+      required:
+        - fullName
+        - private
+        - htmlUrl
+        - status
+        - jobs7d
+        - lastState
+        - lastAt
+        - lastError
+    CISetup:
+      type: object
+      properties:
+        complete:
+          type: boolean
+        next:
+          type:
+            - string
+            - "null"
+        steps:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CISetupStep"
+        problems:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CIProblem"
+      required:
+        - complete
+        - next
+        - steps
+        - problems
+    CISetupStep:
+      type: object
+      properties:
+        id:
+          type: string
+          description: "install | repositories | workflow | first-pass"
+        title:
+          type: string
+        done:
+          type: boolean
+        detail:
+          type: string
+      required:
+        - id
+        - title
+        - done
+    CIStats:
+      type: object
+      properties:
+        jobs:
+          type: integer
+        running:
+          type: integer
+        successRate:
+          type:
+            - number
+            - "null"
+        medianWaitSeconds:
+          type:
+            - number
+            - "null"
+        medianRunSeconds:
+          type:
+            - number
+            - "null"
+        costDollars:
+          type: number
+        perDay:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CIDay"
+      required:
+        - jobs
+        - running
+        - successRate
+        - medianWaitSeconds
+        - medianRunSeconds
+        - costDollars
+        - perDay
+    CIUserList:
+      type: array
+      items:
+        type: string
     CallerAddress:
       type: object
       description: "GET /caller-address Envelope type: caller.address."
@@ -4876,6 +5334,20 @@ components:
           type: string
       required:
         - name
+    CreateOAuthAppRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        redirectUris:
+          type: array
+          items:
+            type: string
+        noSecret:
+          type: boolean
+      required:
+        - name
+        - redirectUris
     CreateProfileRequest:
       type: object
       properties:
@@ -5258,6 +5730,74 @@ components:
         - ip
         - mode
         - provisioning
+    DesktopStreamRequest:
+      type: object
+      description: "DesktopStreamRequest is the body of POST /sandboxes/{id}/desktop: DesktopRequest plus the stream to open. The stream can also be given as ?stream=."
+      properties:
+        publicAccess:
+          type: boolean
+        browserOnly:
+          type: boolean
+        chromeProfile:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+        viewOnly:
+          type: boolean
+        stream:
+          type: string
+          description: "selkies (default) | vnc"
+        resize:
+          type: boolean
+    DesktopStreamResponse:
+      type: object
+      description: "DesktopStreamResponse is DesktopResponse plus the stream details. DesktopURL opens the chosen stream; NoVNCURL is always the fallback page."
+      properties:
+        ok:
+          type: boolean
+        type:
+          type: string
+        success:
+          type: boolean
+        desktopUrl:
+          type:
+            - string
+            - "null"
+        vncUrl:
+          type:
+            - string
+            - "null"
+          description: websocket URL for your own noVNC client
+        ip:
+          type:
+            - string
+            - "null"
+        mode:
+          type: string
+          description: "desktop | browser"
+        provisioning:
+          type: boolean
+        message:
+          type: string
+        stream:
+          type: string
+          description: "selkies | vnc (vnc when the image has no Selkies)"
+        novncUrl:
+          type:
+            - string
+            - "null"
+          description: "the noVNC page, when Stream is selkies"
+      required:
+        - ok
+        - type
+        - success
+        - desktopUrl
+        - ip
+        - mode
+        - provisioning
+        - stream
     DetachedCommand:
       type: object
       description: "Envelope type: command.started."
@@ -6284,6 +6824,112 @@ components:
       required:
         - canChange
         - managed
+    OAuthApp:
+      type: object
+      properties:
+        clientId:
+          type: string
+          description: shipapp_...
+        name:
+          type: string
+        redirectUris:
+          type: array
+          items:
+            type: string
+        public:
+          type: boolean
+          description: "no secret (device / native / dynamic MCP clients)"
+        dynamic:
+          type: boolean
+        ownerId:
+          type:
+            - string
+            - "null"
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - clientId
+        - name
+        - redirectUris
+        - public
+        - dynamic
+        - ownerId
+        - createdAt
+    OAuthAppList:
+      type: object
+      description: "Envelope type: oauth_app.list."
+      properties:
+        ok:
+          type: boolean
+        type:
+          type: string
+        apps:
+          type: array
+          items:
+            "$ref": "#/components/schemas/OAuthApp"
+      required:
+        - ok
+        - type
+        - apps
+    OAuthAppResponse:
+      type: object
+      description: "Envelope type: oauth_app.created | oauth_app.info | oauth_app.secret."
+      properties:
+        ok:
+          type: boolean
+        type:
+          type: string
+        app:
+          "$ref": "#/components/schemas/OAuthApp"
+        clientSecret:
+          type: string
+          description: shown once
+      required:
+        - ok
+        - type
+        - app
+    OAuthConnection:
+      type: object
+      properties:
+        clientId:
+          type: string
+        appName:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+      required:
+        - clientId
+        - appName
+        - scopes
+        - createdAt
+        - lastUsedAt
+    OAuthConnectionList:
+      type: object
+      description: "Envelope type: oauth_connection.list."
+      properties:
+        ok:
+          type: boolean
+        type:
+          type: string
+        connections:
+          type: array
+          items:
+            "$ref": "#/components/schemas/OAuthConnection"
+      required:
+        - ok
+        - type
+        - connections
     Operation:
       type: object
       properties:
@@ -7846,6 +8492,17 @@ components:
           oneOf:
             - "$ref": "#/components/schemas/HarnessCustomization"
             - type: "null"
+    UpdateOAuthAppRequest:
+      type: object
+      properties:
+        name:
+          type:
+            - string
+            - "null"
+        redirectUris:
+          type: array
+          items:
+            type: string
     UpdateProfileRequest:
       type: object
       properties:

@@ -25,6 +25,24 @@ __all__ = [
     "AgentAuthPoll",
     "AgentAuthRequest",
     "AgentAuthStart",
+    "CIConnectRequest",
+    "CIConnectResponse",
+    "CICounts",
+    "CIDay",
+    "CIFilter",
+    "CIInstallation",
+    "CIJob",
+    "CIJobResponse",
+    "CILogResponse",
+    "CIOverview",
+    "CIProblem",
+    "CIPublicRequest",
+    "CIPublicResponse",
+    "CIPublicUser",
+    "CIRepository",
+    "CISetup",
+    "CISetupStep",
+    "CIStats",
     "CallerAddress",
     "Capacity",
     "CommandHistoryResponse",
@@ -41,6 +59,7 @@ __all__ = [
     "Cost",
     "CreateAPIKeyRequest",
     "CreateEnvironmentRequest",
+    "CreateOAuthAppRequest",
     "CreateProfileRequest",
     "CreateSandboxRequest",
     "CreatedResource",
@@ -55,6 +74,8 @@ __all__ = [
     "DeletionResponse",
     "DesktopRequest",
     "DesktopResponse",
+    "DesktopStreamRequest",
+    "DesktopStreamResponse",
     "DetachedCommand",
     "EnvRepository",
     "Environment",
@@ -95,6 +116,11 @@ __all__ = [
     "NetworkPolicyRequest",
     "NetworkResponse",
     "NetworkResponseAccess",
+    "OAuthApp",
+    "OAuthAppList",
+    "OAuthAppResponse",
+    "OAuthConnection",
+    "OAuthConnectionList",
     "Operation",
     "Org",
     "OrgList",
@@ -156,6 +182,7 @@ __all__ = [
     "TokenUsage",
     "TreeEntry",
     "UpdateEnvironmentRequest",
+    "UpdateOAuthAppRequest",
     "UpdateProfileRequest",
     "UpdateSandboxRequest",
     "UpgradeRequest",
@@ -516,6 +543,422 @@ class AgentAuthStart(Model):
             poll_token=_nz(g("pollToken"), ""),
             expires_at=_dt(g("expiresAt")),
             interval=_nz(g("interval"), 0),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CIConnectRequest(Model):
+    """CIConnectRequest: without Token, returns the GitHub App install URL. With Token (a fine-grained PAT with Administration and Webhooks write on Repo), connects that one repo."""
+
+    org: str = ""
+    account: str = ""
+    org_app: bool = False
+    token: str = ""
+    repo: str = ""
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CIConnectRequest":
+        g = d.get
+        return cls(
+            org=_nz(g("org"), ""),
+            account=_nz(g("account"), ""),
+            org_app=_nz(g("orgApp"), False),
+            token=_nz(g("token"), ""),
+            repo=_nz(g("repo"), ""),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CIConnectResponse(Model):
+    """The CIConnectResponse object. Envelope type: ci.connect."""
+
+    ok: bool = False
+    type: str = ""
+    install_url: str = ""
+    installation: Optional["CIInstallation"] = None
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CIConnectResponse":
+        g = d.get
+        return cls(
+            ok=_nz(g("ok"), False),
+            type=_nz(g("type"), ""),
+            install_url=_nz(g("installUrl"), ""),
+            installation=_obj(CIInstallation, g("installation")),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CICounts(Model):
+    """The CICounts object."""
+
+    all: int = 0
+    active: int = 0
+    failed: int = 0
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CICounts":
+        g = d.get
+        return cls(
+            all=_nz(g("all"), 0),
+            active=_nz(g("active"), 0),
+            failed=_nz(g("failed"), 0),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CIDay(Model):
+    """The CIDay object."""
+
+    day: str = ""
+    success: int = 0
+    failure: int = 0
+    other: int = 0
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CIDay":
+        g = d.get
+        return cls(
+            day=_nz(g("day"), ""),
+            success=_nz(g("success"), 0),
+            failure=_nz(g("failure"), 0),
+            other=_nz(g("other"), 0),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CIFilter(Model):
+    """The CIFilter object."""
+
+    account: Optional[str] = None
+    repo: Optional[str] = None
+    state: str = ""
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CIFilter":
+        g = d.get
+        return cls(
+            account=g("account"),
+            repo=g("repo"),
+            state=_nz(g("state"), ""),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CIInstallation(Model):
+    """The CIInstallation object."""
+
+    id: str = ""
+    account_login: str = ""
+    account_type: str = ""
+    team_id: Optional[str] = None
+    allow_public_repos: bool = False
+    public_repo_users: List[str] = field(default_factory=list)
+    manage_url: str = ""
+    repositories: List["CIRepository"] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CIInstallation":
+        g = d.get
+        return cls(
+            id=_nz(g("id"), ""),
+            account_login=_nz(g("accountLogin"), ""),
+            account_type=_nz(g("accountType"), ""),
+            team_id=g("teamId"),
+            allow_public_repos=_nz(g("allowPublicRepos"), False),
+            public_repo_users=list(g("publicRepoUsers") or []),
+            manage_url=_nz(g("manageUrl"), ""),
+            repositories=[_obj(CIRepository, x) for x in (g("repositories") or [])],
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CIJob(Model):
+    """The CIJob object."""
+
+    id: str = ""
+    repo: str = ""
+    run_id: str = ""
+    job_name: str = ""
+    workflow_name: Optional[str] = None
+    head_branch: Optional[str] = None
+    head_sha: Optional[str] = None
+    html_url: Optional[str] = None
+    label: str = ""
+    machine_class: str = ""
+    state: str = ""
+    error: Optional[str] = None
+    sandbox_id: Optional[str] = None
+    sandbox_state: Optional[str] = None
+    queued_at: Optional[datetime] = None
+    run_started_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None
+    wait_seconds: Optional[float] = None
+    run_seconds: Optional[float] = None
+    cost_dollars: Optional[float] = None
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CIJob":
+        g = d.get
+        return cls(
+            id=_nz(g("id"), ""),
+            repo=_nz(g("repo"), ""),
+            run_id=_nz(g("runId"), ""),
+            job_name=_nz(g("jobName"), ""),
+            workflow_name=g("workflowName"),
+            head_branch=g("headBranch"),
+            head_sha=g("headSha"),
+            html_url=g("htmlUrl"),
+            label=_nz(g("label"), ""),
+            machine_class=_nz(g("machineClass"), ""),
+            state=_nz(g("state"), ""),
+            error=g("error"),
+            sandbox_id=g("sandboxId"),
+            sandbox_state=g("sandboxState"),
+            queued_at=_dt(g("queuedAt")),
+            run_started_at=_dt(g("runStartedAt")),
+            finished_at=_dt(g("finishedAt")),
+            wait_seconds=g("waitSeconds"),
+            run_seconds=g("runSeconds"),
+            cost_dollars=g("costDollars"),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CIJobResponse(Model):
+    """The CIJobResponse object. Envelope type: ci.job."""
+
+    ok: bool = False
+    type: str = ""
+    job: "CIJob" = None
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CIJobResponse":
+        g = d.get
+        return cls(
+            ok=_nz(g("ok"), False),
+            type=_nz(g("type"), ""),
+            job=_obj(CIJob, g("job")),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CILogResponse(Model):
+    """The CILogResponse object. Envelope type: ci.log."""
+
+    ok: bool = False
+    type: str = ""
+    log: str = ""
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CILogResponse":
+        g = d.get
+        return cls(
+            ok=_nz(g("ok"), False),
+            type=_nz(g("type"), ""),
+            log=_nz(g("log"), ""),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CIOverview(Model):
+    """The CIOverview object. Envelope type: ci.overview."""
+
+    ok: bool = False
+    type: str = ""
+    setup: "CISetup" = None
+    installations: List["CIInstallation"] = field(default_factory=list)
+    filter: "CIFilter" = None
+    counts: "CICounts" = None
+    stats: "CIStats" = None
+    jobs: List["CIJob"] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CIOverview":
+        g = d.get
+        return cls(
+            ok=_nz(g("ok"), False),
+            type=_nz(g("type"), ""),
+            setup=_obj(CISetup, g("setup")),
+            installations=[_obj(CIInstallation, x) for x in (g("installations") or [])],
+            filter=_obj(CIFilter, g("filter")),
+            counts=_obj(CICounts, g("counts")),
+            stats=_obj(CIStats, g("stats")),
+            jobs=[_obj(CIJob, x) for x in (g("jobs") or [])],
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CIProblem(Model):
+    """The CIProblem object."""
+
+    job_id: str = ""
+    repo: str = ""
+    message: str = ""
+    at: Optional[datetime] = None
+    count: int = 0
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CIProblem":
+        g = d.get
+        return cls(
+            job_id=_nz(g("jobId"), ""),
+            repo=_nz(g("repo"), ""),
+            message=_nz(g("message"), ""),
+            at=_dt(g("at")),
+            count=_nz(g("count"), 0),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CIPublicRequest(Model):
+    """CIPublicRequest.Users accepts a list or a comma separated string ("me, @a-teammate")."""
+
+    account: str = ""
+    allow: Optional[bool] = None
+    users: List[str] = field(default_factory=list)
+    dry_run: bool = False
+    org: str = ""
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CIPublicRequest":
+        g = d.get
+        return cls(
+            account=_nz(g("account"), ""),
+            allow=g("allow"),
+            users=list(g("users") or []),
+            dry_run=_nz(g("dryRun"), False),
+            org=_nz(g("org"), ""),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CIPublicResponse(Model):
+    """The CIPublicResponse object. Envelope type: ci.public."""
+
+    ok: bool = False
+    type: str = ""
+    allow_public_repos: bool = False
+    public_repo_users: List["CIPublicUser"] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CIPublicResponse":
+        g = d.get
+        return cls(
+            ok=_nz(g("ok"), False),
+            type=_nz(g("type"), ""),
+            allow_public_repos=_nz(g("allowPublicRepos"), False),
+            public_repo_users=[_obj(CIPublicUser, x) for x in (g("publicRepoUsers") or [])],
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CIPublicUser(Model):
+    """The CIPublicUser object."""
+
+    login: str = ""
+    avatar_url: Optional[str] = None
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CIPublicUser":
+        g = d.get
+        return cls(
+            login=_nz(g("login"), ""),
+            avatar_url=g("avatarUrl"),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CIRepository(Model):
+    """The CIRepository object."""
+
+    full_name: str = ""
+    private: bool = False
+    html_url: str = ""
+    status: str = ""
+    jobs7d: int = 0
+    last_state: Optional[str] = None
+    last_at: Optional[datetime] = None
+    last_error: Optional[str] = None
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CIRepository":
+        g = d.get
+        return cls(
+            full_name=_nz(g("fullName"), ""),
+            private=_nz(g("private"), False),
+            html_url=_nz(g("htmlUrl"), ""),
+            status=_nz(g("status"), ""),
+            jobs7d=_nz(g("jobs7d"), 0),
+            last_state=g("lastState"),
+            last_at=_dt(g("lastAt")),
+            last_error=g("lastError"),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CISetup(Model):
+    """The CISetup object."""
+
+    complete: bool = False
+    next: Optional[str] = None
+    steps: List["CISetupStep"] = field(default_factory=list)
+    problems: List["CIProblem"] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CISetup":
+        g = d.get
+        return cls(
+            complete=_nz(g("complete"), False),
+            next=g("next"),
+            steps=[_obj(CISetupStep, x) for x in (g("steps") or [])],
+            problems=[_obj(CIProblem, x) for x in (g("problems") or [])],
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CISetupStep(Model):
+    """The CISetupStep object."""
+
+    id: str = ""
+    title: str = ""
+    done: bool = False
+    detail: str = ""
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CISetupStep":
+        g = d.get
+        return cls(
+            id=_nz(g("id"), ""),
+            title=_nz(g("title"), ""),
+            done=_nz(g("done"), False),
+            detail=_nz(g("detail"), ""),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class CIStats(Model):
+    """The CIStats object."""
+
+    jobs: int = 0
+    running: int = 0
+    success_rate: Optional[float] = None
+    median_wait_seconds: Optional[float] = None
+    median_run_seconds: Optional[float] = None
+    cost_dollars: float = 0.0
+    per_day: List["CIDay"] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CIStats":
+        g = d.get
+        return cls(
+            jobs=_nz(g("jobs"), 0),
+            running=_nz(g("running"), 0),
+            success_rate=g("successRate"),
+            median_wait_seconds=g("medianWaitSeconds"),
+            median_run_seconds=g("medianRunSeconds"),
+            cost_dollars=_nz(g("costDollars"), 0.0),
+            per_day=[_obj(CIDay, x) for x in (g("perDay") or [])],
             raw=d,
         )
 
@@ -968,6 +1411,24 @@ class CreateEnvironmentRequest(Model):
         )
 
 @dataclass(repr=False)
+class CreateOAuthAppRequest(Model):
+    """The CreateOAuthAppRequest object."""
+
+    name: str = ""
+    redirect_uris: List[str] = field(default_factory=list)
+    no_secret: bool = False
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "CreateOAuthAppRequest":
+        g = d.get
+        return cls(
+            name=_nz(g("name"), ""),
+            redirect_uris=list(g("redirectUris") or []),
+            no_secret=_nz(g("noSecret"), False),
+            raw=d,
+        )
+
+@dataclass(repr=False)
 class CreateProfileRequest(Model):
     """The CreateProfileRequest object."""
 
@@ -1320,6 +1781,68 @@ class DesktopResponse(Model):
             mode=_nz(g("mode"), ""),
             provisioning=_nz(g("provisioning"), False),
             message=_nz(g("message"), ""),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class DesktopStreamRequest(Model):
+    """DesktopStreamRequest is the body of POST /sandboxes/{id}/desktop: DesktopRequest plus the stream to open. The stream can also be given as ?stream=."""
+
+    public_access: bool = False
+    browser_only: bool = False
+    chrome_profile: str = ""
+    width: int = 0
+    height: int = 0
+    view_only: bool = False
+    stream: str = ""
+    resize: bool = False
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "DesktopStreamRequest":
+        g = d.get
+        return cls(
+            public_access=_nz(g("publicAccess"), False),
+            browser_only=_nz(g("browserOnly"), False),
+            chrome_profile=_nz(g("chromeProfile"), ""),
+            width=_nz(g("width"), 0),
+            height=_nz(g("height"), 0),
+            view_only=_nz(g("viewOnly"), False),
+            stream=_nz(g("stream"), ""),
+            resize=_nz(g("resize"), False),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class DesktopStreamResponse(Model):
+    """DesktopStreamResponse is DesktopResponse plus the stream details. DesktopURL opens the chosen stream; NoVNCURL is always the fallback page."""
+
+    ok: bool = False
+    type: str = ""
+    success: bool = False
+    desktop_url: Optional[str] = None
+    vnc_url: Optional[str] = None
+    ip: Optional[str] = None
+    mode: str = ""
+    provisioning: bool = False
+    message: str = ""
+    stream: str = ""
+    novnc_url: Optional[str] = None
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "DesktopStreamResponse":
+        g = d.get
+        return cls(
+            ok=_nz(g("ok"), False),
+            type=_nz(g("type"), ""),
+            success=_nz(g("success"), False),
+            desktop_url=g("desktopUrl"),
+            vnc_url=g("vncUrl"),
+            ip=g("ip"),
+            mode=_nz(g("mode"), ""),
+            provisioning=_nz(g("provisioning"), False),
+            message=_nz(g("message"), ""),
+            stream=_nz(g("stream"), ""),
+            novnc_url=g("novncUrl"),
             raw=d,
         )
 
@@ -2306,6 +2829,110 @@ class NetworkResponseAccess(Model):
         return cls(
             can_change=_nz(g("canChange"), False),
             managed=_nz(g("managed"), False),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class OAuthApp(Model):
+    """The OAuthApp object."""
+
+    client_id: str = ""
+    name: str = ""
+    redirect_uris: List[str] = field(default_factory=list)
+    public: bool = False
+    dynamic: bool = False
+    owner_id: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "OAuthApp":
+        g = d.get
+        return cls(
+            client_id=_nz(g("clientId"), ""),
+            name=_nz(g("name"), ""),
+            redirect_uris=list(g("redirectUris") or []),
+            public=_nz(g("public"), False),
+            dynamic=_nz(g("dynamic"), False),
+            owner_id=g("ownerId"),
+            created_at=_dt(g("createdAt")),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class OAuthAppList(Model):
+    """The OAuthAppList object. Envelope type: oauth_app.list."""
+
+    ok: bool = False
+    type: str = ""
+    apps: List["OAuthApp"] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "OAuthAppList":
+        g = d.get
+        return cls(
+            ok=_nz(g("ok"), False),
+            type=_nz(g("type"), ""),
+            apps=[_obj(OAuthApp, x) for x in (g("apps") or [])],
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class OAuthAppResponse(Model):
+    """The OAuthAppResponse object. Envelope type: oauth_app.created | oauth_app.info | oauth_app.secret."""
+
+    ok: bool = False
+    type: str = ""
+    app: "OAuthApp" = None
+    client_secret: str = ""
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "OAuthAppResponse":
+        g = d.get
+        return cls(
+            ok=_nz(g("ok"), False),
+            type=_nz(g("type"), ""),
+            app=_obj(OAuthApp, g("app")),
+            client_secret=_nz(g("clientSecret"), ""),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class OAuthConnection(Model):
+    """The OAuthConnection object."""
+
+    client_id: str = ""
+    app_name: str = ""
+    scopes: List[str] = field(default_factory=list)
+    created_at: Optional[datetime] = None
+    last_used_at: Optional[datetime] = None
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "OAuthConnection":
+        g = d.get
+        return cls(
+            client_id=_nz(g("clientId"), ""),
+            app_name=_nz(g("appName"), ""),
+            scopes=list(g("scopes") or []),
+            created_at=_dt(g("createdAt")),
+            last_used_at=_dt(g("lastUsedAt")),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class OAuthConnectionList(Model):
+    """The OAuthConnectionList object. Envelope type: oauth_connection.list."""
+
+    ok: bool = False
+    type: str = ""
+    connections: List["OAuthConnection"] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "OAuthConnectionList":
+        g = d.get
+        return cls(
+            ok=_nz(g("ok"), False),
+            type=_nz(g("type"), ""),
+            connections=[_obj(OAuthConnection, x) for x in (g("connections") or [])],
             raw=d,
         )
 
@@ -3754,6 +4381,22 @@ class UpdateEnvironmentRequest(Model):
             repositories=[_obj(EnvRepository, x) for x in (g("repositories") or [])],
             setup_script=g("setupScript"),
             harness=_obj(HarnessCustomization, g("harness")),
+            raw=d,
+        )
+
+@dataclass(repr=False)
+class UpdateOAuthAppRequest(Model):
+    """The UpdateOAuthAppRequest object."""
+
+    name: Optional[str] = None
+    redirect_uris: List[str] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "UpdateOAuthAppRequest":
+        g = d.get
+        return cls(
+            name=g("name"),
+            redirect_uris=list(g("redirectUris") or []),
             raw=d,
         )
 
