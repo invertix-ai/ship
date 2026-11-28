@@ -53,4 +53,11 @@ elif command -v openbox-session >/dev/null 2>&1; then
   openbox-session &
 fi
 
+# Key repeat comes from the viewer's own keyboard (Selkies repeats held keys itself). X
+# server auto-repeat on top of that turns a key-up that arrives late over the network into
+# a burst of repeated characters, so it is off. The xfce settings daemon applies its own
+# keyboard settings at login, so this runs again once it is up.
+xset r off 2>/dev/null || true
+(sleep 4 && xset r off; sleep 8 && xset r off) >/dev/null 2>&1 &
+
 wait "$XVFB_PID"
