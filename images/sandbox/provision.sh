@@ -234,13 +234,13 @@ install_ship_files() {
   install -d -m 0755 /etc/ship /usr/local/lib/ship /var/lib/ship-agent
   install -m 0755 "$SCRIPT_DIR/desktop-session.sh" /usr/local/lib/ship/desktop-session.sh
   local u
-  for u in ship-agent ship-desktop ship-vnc ship-novnc; do
+  for u in ship-agent ship-ssh-keygen ship-desktop ship-vnc ship-novnc; do
     install -m 0644 "$SCRIPT_DIR/units/$u.service" "/etc/systemd/system/$u.service"
   done
   if [ -n "${SHIP_AGENT_BINARY:-}" ]; then
     install -m 0755 "$SHIP_AGENT_BINARY" /usr/local/bin/ship-agent
   fi
-  systemctl enable ship-agent.service >/dev/null 2>&1 || true
+  systemctl enable ship-agent.service ship-ssh-keygen.service >/dev/null 2>&1 || true
   # Desktop units stay disabled; the agent starts them on demand.
   systemctl disable ship-desktop.service ship-vnc.service ship-novnc.service >/dev/null 2>&1 || true
   echo "$VERSION" >/etc/ship/image-version

@@ -1,6 +1,7 @@
 [Unit]
 Description=Ship guest agent
-After=network.target
+After=network.target ship-ssh-keygen.service
+Wants=ship-ssh-keygen.service
 StartLimitIntervalSec=0
 
 [Service]

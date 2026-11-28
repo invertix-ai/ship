@@ -25,6 +25,8 @@ Last updated 2026-11-27.
   conformance suite (start, snapshot, pause, tree/read, resume reusing the container, start from
   snapshot, restart, network deny/allow/open, saved snapshot after disk delete), also with forced
   layer flattening. Network policy there is best effort (outbound only, inside the container).
+* **shipd end to end on the Docker driver** (Docker 29 in the Lima VM, slim image): the same
+  sandbox and clients e2e as above (CLI, PTY, SSH, MCP, Python SDK), all passing.
 * **Guest agent** inside a privileged Ubuntu 24.04 container: every endpoint, user switching,
   PTY, forward, agent restart with process adoption, desktop start, input and screenshot.
 
@@ -39,7 +41,6 @@ Last updated 2026-11-27.
 
 ## Not verified yet
 
-* shipd end to end on the Docker driver (Docker Desktop on the dev Mac went down after the disk filled).
 * The full sandbox image (desktop, Docker, Node, coding agents): needs about 15 GB free; it is
   built and tested by `.github/workflows/vm-image.yml` on GitHub runners.
 * x86_64 nested virtualization, public IPv6 from a real /64, the reflink storage backend on
