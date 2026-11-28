@@ -229,7 +229,7 @@ install_desktop() {
   log "desktop stack"
   apt_install xvfb x11vnc novnc websockify xdotool x11-utils x11-xserver-utils \
     imagemagick scrot ffmpeg xfce4 xfce4-terminal openbox dbus-x11 fonts-dejavu fonts-liberation \
-    fonts-noto-color-emoji xauth
+    fonts-noto-color-emoji fonts-noto-cjk xauth
   # xfce pulls in power and screensaver daemons that are useless headless.
   apt-get purge -y xfce4-power-manager xfce4-screensaver light-locker >/dev/null 2>&1 || true
   install_browser
@@ -273,6 +273,9 @@ cleanup() {
   log "cleanup"
   apt-get clean
   rm -rf /var/lib/apt/lists/* /tmp/* /root/.npm /root/.cache 2>/dev/null || true
+  # Installers run as root can leave root-owned folders in the user's home
+  # (~/.local, ~/.cache, ~/.config); the user must own everything there.
+  chown -R user:user /home/user
 }
 
 base_packages
