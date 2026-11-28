@@ -95,6 +95,20 @@ func fits(c runtime.Capacity, s runtime.Size, maxMachines int) bool {
 	return s.VCPU <= c.FreeVCPU && s.MemoryMB <= c.FreeMemoryMB
 }
 
+// enableKSM turns on kernel samepage merging so mergeable guest memory is deduplicated.
+// pages_to_scan is raised from the kernel default (100) so a host full of guests booted
+// from one image converges in minutes; the scan costs well under one host thread.
+func enableKSM(log interface{ Warn(string, ...any) }) {
+	const dir = "/sys/kernel/mm/ksm/"
+	if _, err := os.Stat(dir + "run"); err != nil {
+		return
+	}
+	_ = os.WriteFile(dir+"pages_to_scan", []byte("1000"), 0o644)
+	if err := os.WriteFile(dir+"run", []byte("1"), 0o644); err != nil {
+		log.Warn("enable ksm", "err", err)
+	}
+}
+
 // nestedSupported reads the kvm_intel / kvm_amd "nested" module parameter.
 func nestedSupported() bool {
 	for _, p := range []string{"/sys/module/kvm_intel/parameters/nested", "/sys/module/kvm_amd/parameters/nested"} {

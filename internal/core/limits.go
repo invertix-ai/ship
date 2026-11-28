@@ -121,6 +121,8 @@ func (c *Core) Limits(ctx context.Context, p *Principal) (*api.LimitsResponse, e
 	first := now.AddDate(0, 0, -now.Day()+1).Truncate(24 * time.Hour)
 	u, _ := c.usage(ctx, p.OrgID(), "", first, now)
 	out.UsedSeconds = u.seconds
+	out.PricePerMonth = pl.PricePerMonth
+	out.OverageDollars = overage(u.dollars, pl.IncludedSeconds, c.cfg.Sizes[c.cfg.Defaults.Type].PricePerHour)
 	vcpu, mem := c.sched.TotalFree(ctx)
 	capa := &api.Capacity{Nodes: len(c.sched.Nodes()), FreeVCPU: vcpu, FreeMemoryGB: mem / 1024, FreeByType: map[string]int{}}
 	for _, name := range c.cfg.SizeNames() {
@@ -135,6 +137,12 @@ func (c *Core) Limits(ctx context.Context, p *Principal) (*api.LimitsResponse, e
 	}
 	out.Capacity = capa
 	return out, nil
+}
+
+// overage is the part of a month's usage (in dollars) past the included allowance, which
+// is counted in seconds of the default type (price base per hour).
+func overage(dollars float64, includedSeconds int64, base float64) float64 {
+	return roundTo(max(dollars-float64(includedSeconds)*base/3600, 0), 6)
 }
 
 // ---------- API rate limiting (requests per key) ----------

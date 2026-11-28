@@ -28,12 +28,16 @@ type Size struct {
 
 // Plan holds account limits. Zero means unlimited for the start windows and concurrency.
 type Plan struct {
-	Concurrency     int   `yaml:"concurrency"`
-	StartsPerMinute int   `yaml:"startsPerMinute"`
-	StartsPerHour   int   `yaml:"startsPerHour"`
-	StartsPerDay    int   `yaml:"startsPerDay"`
+	Concurrency     int `yaml:"concurrency"`
+	StartsPerMinute int `yaml:"startsPerMinute"`
+	StartsPerHour   int `yaml:"startsPerHour"`
+	StartsPerDay    int `yaml:"startsPerDay"`
+	// IncludedSeconds is the monthly allowance in seconds of the default machine type;
+	// other types count by their price multiplier. Use past it is billed at the type price.
 	IncludedSeconds int64 `yaml:"includedSeconds"`
 	SavedSnapshots  int   `yaml:"savedSnapshots"`
+	// PricePerMonth is the subscription price in USD (informational; reported by /limits).
+	PricePerMonth float64 `yaml:"pricePerMonth"`
 }
 
 type Defaults struct {
@@ -100,16 +104,19 @@ type CI struct {
 // DefaultSizes are the machine types offered when the config has none.
 func DefaultSizes() map[string]Size {
 	return map[string]Size{
-		"small":   {VCPU: 2, MemoryGB: 4, DiskGB: 51, PricePerHour: 0.018},
-		"default": {VCPU: 4, MemoryGB: 8, DiskGB: 51, PricePerHour: 0.036},
-		"large":   {VCPU: 8, MemoryGB: 16, DiskGB: 111, PricePerHour: 0.072},
-		"xlarge":  {VCPU: 16, MemoryGB: 32, DiskGB: 251, PricePerHour: 0.20},
+		"small":   {VCPU: 2, MemoryGB: 4, DiskGB: 51, PricePerHour: 0.015},
+		"default": {VCPU: 4, MemoryGB: 8, DiskGB: 51, PricePerHour: 0.03},
+		"large":   {VCPU: 8, MemoryGB: 16, DiskGB: 111, PricePerHour: 0.06},
+		"xlarge":  {VCPU: 16, MemoryGB: 32, DiskGB: 251, PricePerHour: 0.12},
 	}
 }
 
 func DefaultPlans() map[string]Plan {
 	return map[string]Plan{
-		"free":      {Concurrency: 5, StartsPerMinute: 30, StartsPerHour: 300, StartsPerDay: 2000, IncludedSeconds: 0, SavedSnapshots: 10},
+		"free": {Concurrency: 5, StartsPerMinute: 30, StartsPerHour: 300, StartsPerDay: 2000, IncludedSeconds: 0, SavedSnapshots: 10},
+		// pro: $10/month with 200 default-size hours, then the type price per hour
+		// (default $0.03/h). See docs/pricing.md for the unit economics.
+		"pro":       {Concurrency: 10, StartsPerMinute: 60, StartsPerHour: 600, StartsPerDay: 5000, IncludedSeconds: 200 * 3600, SavedSnapshots: 50, PricePerMonth: 10},
 		"unlimited": {},
 	}
 }

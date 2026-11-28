@@ -223,7 +223,7 @@ Or in one command: `ship run --push . --timeout 1800 -- make test`.
 | `ship ssh [id] [-- cmd]` | System ssh through the API tunnel. Accepts `-L`, `-R`, `-D`, `-o`, `-t`, `-T`, `-A`. Resumes a stopped sandbox first. |
 | `ship ssh-config [id]` | Prints a `Host ship-<id>` block for `~/.ssh/config` (VS Code, Cursor, scp, rsync). `--alias`. |
 | `ship host [id] <port>` | URL for a port. `--public`, `--localhost`, `--title`, `--protocol tcp\|udp`, `--list`, `--hide <port>`. |
-| `ship desktop [id]` | Desktop URL. `--open`, `--browser-only`, `--public`, `--vnc`, `--view-only`, `--width`, `--height`. |
+| `ship desktop [id]` | Desktop URL (Selkies H.264 stream by default; `--stream vnc` for noVNC). `--open`, `--browser-only`, `--public`, `--vnc`, `--view-only`, `--width`, `--height`, `--stream`, `--resize`. |
 | `ship forward [id] --remote <port>` | Local listener tunneled to a sandbox port. `--local`, `--bind`. |
 | `ship network get [id]` | |
 | `ship network set [id] [open\|deny\|allow\|environment]` | `--allow`, `--inbound`, `--allow-from`, `--add-allow-from`, `--wait`, `--timeout`. |
@@ -705,9 +705,11 @@ driverOptions:
   nested: auto                                     # auto | on | off (auto: on for x86_64 when kvm nested=1)
   reserveMemoryMB: 2048                            # memory kept for the host
   reserveVCPU: 1                                   # host threads kept for the host
-  cpuOvercommit: 4                                 # guest vCPUs per host thread
+  cpuOvercommit: 2                                 # guest vCPUs per host thread
   memoryOvercommit: 1.0                            # guest MB per host MB
   maxMachines: 0                                   # 0 = limited by the address pool
+  disableKSM: false                                # true: no mergeable memory / host KSM
+  disableBalloon: false                            # true: no virtio-balloon (free page reporting)
   shutdownTimeoutSeconds: 20                       # ACPI power button grace before kill
   network:
     pool: 10.88.0.0/16                             # one /30 per sandbox: host .1, guest .2
@@ -1121,7 +1123,8 @@ WantedBy=multi-user.target
 | `/etc/ship/config.json` | last applied `agentapi.Config` (0600) |
 | `/etc/ship/env` | config env, `KEY="value"` (systemd `EnvironmentFile` compatible) |
 | `/etc/profile.d/ship.sh` | the same env as `export KEY='value'` for login shells |
-| `/etc/ship/desktop.env` | size / mode of the last `/v1/desktop/start` (read by the desktop units) |
+| `/etc/ship/desktop.env` | size / mode / stream settings of the last `/v1/desktop/start` (read by the desktop units) |
+| `/etc/ship/stream-tokens.json`, `/etc/ship/stream-master-token` | Selkies session tokens and control token (0600, owned by `user`) |
 | `/etc/ship/desktop-background.png` | `desktopBackgroundPng` from the config |
 | `/var/lib/ship-agent/history/<commandId>.json` | one record per command (all modes) |
 | `/var/lib/ship-agent/processes/<commandId>/{stdout,stderr}.log` | command output |
@@ -1173,9 +1176,17 @@ WantedBy=multi-user.target
   generation is new, runs each repo `setupScript` (in the repo) and the main `setupScript`
   (in home) with `bash -l` as `user`. With `setupBlocking` (or a blocking repo script) the
   call waits for the job. A job interrupted by an agent restart is reported as failed.
-* **Desktop**: starts `ship-desktop.service`, `ship-vnc.service` and `ship-novnc.service`
-  when they exist (restart when size or mode changed), else starts Xvfb `:1`, an xfce4 or
-  openbox session, x11vnc on 5901 and websockify/noVNC on 6080 directly. `browserOnly`
+* **Desktop**: starts `ship-desktop.service`, `ship-vnc.service`, `ship-novnc.service` and,
+  when Selkies is installed, `ship-stream.service` (restart when size or mode changed), else
+  starts Xvfb `:1`, an xfce4 or openbox session, x11vnc on 5901, websockify/noVNC on 6080 and
+  `desktop-stream.sh` directly. The default size is 1920x1080. The low-latency stream is
+  Selkies on 127.0.0.1:6100 (H.264 by x264 over one WebSocket, browser drawn cursor,
+  clipboard, audio from the session's PulseAudio; fixed size by default, `resize` lets
+  the browser resize the desktop). The
+  request (`agentapi.DesktopStartRequest`) carries the Selkies session tokens (control and
+  view-only roles), which the agent writes to `/etc/ship/stream-tokens.json` (Selkies
+  reloads it on change), and the dashboard origin for `frame-ancestors`. The reply
+  (`agentapi.DesktopStreamInfo`) says whether the stream is served (`stream: selkies|vnc`). `browserOnly`
   launches Chrome or Chromium in kiosk mode with `--user-data-dir=~/.config/ship-chrome/<profile>`.
   Screenshots try ImageMagick `import`, then `scrot`, then `xwd` with a built-in converter.
   Recording uses ffmpeg x11grab (default `~/recordings/recording-<time>.mp4`), stopped
@@ -1213,8 +1224,9 @@ runtime driver:
 | File | Purpose |
 | - | - |
 | `provision.sh` | idempotent root provisioning. `SHIP_IMAGE_TARGET=docker\|vm`, `SHIP_SLIM=1` skips desktop and agent CLIs, `SHIP_IMAGE_VERSION`, optional `SHIP_AGENT_BINARY`. Optional pieces (agent CLIs, browser) only warn on failure. |
-| `units/` | `ship-agent.service` (enabled), `ship-desktop`, `ship-vnc`, `ship-novnc` (installed, disabled; the agent starts them on demand) |
-| `desktop-session.sh` | Xvfb :1 1280x800 + xfce session, run by `ship-desktop.service` as `user` |
+| `units/` | `ship-agent.service` (enabled), `ship-desktop`, `ship-vnc`, `ship-novnc`, `ship-stream` (installed, disabled; the agent starts them on demand) |
+| `desktop-session.sh` | Xvfb :1 (1920x1080 by default, 4K framebuffer so the stream can resize it) + xfce session + PulseAudio null sink, run by `ship-desktop.service` as `user` |
+| `desktop-stream.sh` | Selkies (pinned .deb, sha256 checked) on 127.0.0.1:6100: H.264 (x264) over WebSocket, the default desktop stream; run by `ship-stream.service` as `user` |
 | `Dockerfile` | docker driver image: provision.sh with target docker, systemd as PID 1, `STOPSIGNAL SIGRTMIN+3` |
 | `build.sh` | builds `cmd/ship-agent` for linux and the docker image. `--slim`, `--arch`, `--tag`, `--stub-agent` |
 | `wine.sh` | optional add-on: WineHQ stable + winetricks (amd64 only) |
@@ -1230,7 +1242,7 @@ host keys generated on first boot), git, curl, wget, jq, ripgrep, fd, build-esse
 python3 + pip + venv + pipx + uv, Node.js 22 + npm + bun, Go (latest), Docker Engine with the
 compose and buildx plugins (`user` is in the `docker` group). Full images add the agent CLIs
 (claude-code, codex, opencode, pi, kimi-cli, mistral-vibe) and the desktop stack (Xvfb, xfce4,
-x11vnc, noVNC + websockify, xdotool, imagemagick, scrot, ffmpeg, Chrome on amd64, Chromium
+x11vnc, noVNC + websockify, Selkies + PulseAudio, xdotool, imagemagick, scrot, ffmpeg, Chrome on amd64, Chromium
 from the xtradeb PPA on arm64). `/etc/ship/image-version` and `/etc/ship/image-target` record
 the build.
 
@@ -1421,3 +1433,140 @@ Takeaway: with 2x CPU overcommit, consumer 64 GB boxes are balanced between CPU 
 - https://oneuptime.com/blog/post/2026-02-16-how-to-enable-nested-virtualization-on-an-azure-virtual-machine/view
 - https://www.digitalocean.com/community/questions/does-digitalocean-support-nested-kvm-now
 - https://www.ssdnodes.com/blog/hetzner-alternatives-2026/
+
+
+<!-- page: /docs/desktop.md -->
+
+# Desktop streaming
+
+Every sandbox has a graphical desktop (Xvfb `:1`, xfce, Chrome). `ship desktop <id>` (or
+`POST /api/v1/sandboxes/{id}/desktop`, or "Open desktop" in the dashboard) starts it and
+returns a URL that opens it in a normal browser tab. No client install is needed.
+
+## Streams
+
+| Stream | Port in the sandbox | What it is |
+| - | - | - |
+| `selkies` (default) | 6100 | [Selkies](https://github.com/selkies-project/selkies) 2.2: H.264 encoded by x264, sent over one WebSocket, decoded by the browser. 1920x1080 at up to 60 fps. The pointer is drawn by the browser, so it moves without a round trip. Keyboard, mouse, scroll, clipboard, desktop audio (Opus). The desktop keeps a fixed size (1920x1080 by default, `--width`/`--height`) and the page scales it to the window; `--resize` (`"resize": true`) makes the desktop follow the browser window instead. |
+| `vnc` (fallback) | 6080 | noVNC (x11vnc + websockify). Always runs next to Selkies. |
+
+Pick one with `ship desktop <id> --stream vnc`, `{"stream":"vnc"}` in the request body, or
+`?stream=vnc`. `webrtc`, `h264`, `fast` and `low-latency` are accepted as names for
+`selkies`. The answer has `stream` (what is served) and, for Selkies, `novncUrl` (the
+fallback page). An image without Selkies falls back to `vnc` automatically.
+
+Both streams go through the edge proxy on the sandbox's HTTPS URL
+(`https://<sub>-<port>.<hostDomain>/`), so they work anywhere HTTPS works: no UDP, no
+TURN server, no extra firewall ports.
+
+## Access
+
+A stream URL carries two tokens:
+
+* `_token`: the edge port token, as for any hosted port (left out with `--public`).
+* `token`: the Selkies session token. It sets the role: the control token drives the
+  keyboard and mouse; the view-only token (`--view-only`, `viewOnly: true`) only watches,
+  and Selkies refuses its input on the server. Both are derived from the host key and
+  the sandbox id, so they stay the same for the life of the sandbox. A view-only link is
+  safe to share with someone who should only watch.
+
+## Tuning and cost
+
+Selkies runs with software x264 (sandboxes have no GPU), CRF 25, threaded encoding, and
+codes changed regions only, with a sharper paint-over once the screen is still. With no
+viewer connected it captures nothing. With `--resize` the browser sends its window size in
+CSS pixels (`--use-css-scaling`), so a HiDPI laptop does not multiply the pixels to encode.
+The fixed size is the default because agents rely on stable screen coordinates and
+because a hidden tab or collapsed frame reports a 0x0 window, which would otherwise
+shrink everyone's desktop to 1024x768. X key auto-repeat is off in the session: Selkies
+repeats held keys itself, so a key-up delayed by the network cannot turn into a burst.
+
+Measured on a default sandbox (4 vCPU, nested VM on an EC2 host in us-west-2), headless
+client on a laptop about 30 ms away, desktop at 1920x1080:
+
+| Scene | Frames received | Bandwidth | Selkies CPU | Whole sandbox busy |
+| - | - | - | - | - |
+| full-screen Chrome canvas animation | 60.0 fps | 5.7 Mbit/s | 42% of one core | about 21% of 4 vCPU |
+| Chrome scrolling a Wikipedia article | 60.0 fps | 3.7 Mbit/s | 37% of one core | about 21% of 4 vCPU |
+| still desktop, viewer connected | 60 fps (empty frames) | 0.04 Mbit/s | 27% of one core | about 8% of 4 vCPU |
+
+Frames go out as soon as they are encoded (no buffering beyond the WebSocket), so input
+latency is the network round trip plus a frame or two. A browser-side measurement of
+input latency (Selkies' stats panel in a visible tab) is still to be taken.
+
+The settings live in `images/sandbox/desktop-stream.sh`.
+
+## WebRTC
+
+Selkies can also stream over WebRTC (`--mode=webrtc`), which needs UDP or a TURN relay.
+Ship uses the WebSocket transport because it rides the existing HTTPS edge with no extra
+moving parts, and over a TCP path it performs like WebRTC over TURN/TCP. To try WebRTC,
+run a TURN server (for example coturn) on the host (the EC2 security group already allows
+UDP 3478 and 49152-65535) and pass `--mode=webrtc --turn-host ... --turn-shared-secret ...`
+in `desktop-stream.sh`.
+
+
+<!-- page: /docs/pricing.md -->
+
+# Pricing and unit economics
+
+These are the defaults that ship with shipd (`internal/config/config.go`). Operators change them in
+`shipd.yaml` under `sizes` and `plans`.
+
+## Default plans
+
+| Plan | Price | Included | Past the allowance | Concurrency | Saved snapshots |
+|---|---|---|---|---|---|
+| `free` | $0 | nothing (pay per hour) | type price | 5 | 10 |
+| `pro` | $10/month | 200 hours of `default` | type price | 10 | 50 |
+| `unlimited` | operator | everything | none | none | none |
+
+The allowance counts in hours of the `default` type. Other types count by their price
+multiplier: one hour of `large` uses two included hours. `GET /api/v1/limits` reports
+`includedSeconds`, `usedSeconds`, `pricePerMonth` and `overageDollars` for the current month.
+
+## Default machine types
+
+| Type | vCPU | Memory | Disk | Price per hour |
+|---|---|---|---|---|
+| small | 2 | 4 GB | 51 GB | $0.015 |
+| default | 4 | 8 GB | 51 GB | $0.03 |
+| large | 8 | 16 GB | 111 GB | $0.06 |
+| xlarge | 16 | 32 GB | 251 GB | $0.12 |
+
+Only running time is billed, per second. Stopped and paused sandboxes cost nothing.
+
+## Host settings that keep sandboxes fast
+
+The Cloud Hypervisor driver defaults are tuned for interactive speed first, density second:
+
+| Setting | Default | Why |
+|---|---|---|
+| `cpuOvercommit` | 2 | Guest vCPUs per host thread. Above about 2, typing and desktop frames stall when neighbours are busy. |
+| `memoryOvercommit` | 1.0 | Never promise more memory than the host has; no swap. |
+| KSM (`disableKSM: false`) | on | Guest memory is mergeable and the driver turns on host KSM. Guests booted from one image share identical pages. |
+| Balloon (`disableBalloon: false`) | on, size 0, free page reporting | Memory a guest frees goes back to the host. The balloon never inflates on its own, so guests keep their full size. |
+
+## Unit economics (estimates, November 2026)
+
+Assumptions: one `default` sandbox, a typical user active about 4 hours a day (120 hours a month),
+hosts about 60% full on average (warm buffer for fast starts, peaks, three regions).
+
+| Item | Per user per month |
+|---|---|
+| Compute: Hetzner EX44 (EUR 59/month, EU) or OVH Rise (US), about 10 fast sandboxes per host | $1.90 |
+| Storage: 20 GB of snapshots plus backup in object storage | $0.40 |
+| Control plane, monitoring, logs (at 500+ users) | $0.30 |
+| Card fees on $10 | $0.60 |
+| Total | about $3.20 |
+
+At $10/month the gross margin is about 65% for a typical user. A heavy user (300 hours) costs
+about $6.50 and pays the overage. The fixed floor is about $250 to $300 a month (one host in each of
+three regions plus the control plane), so about 50 paying users cover it.
+
+Clouds with nested virtualization (EC2 m8i, for example) cost 5 to 8 times more per sandbox-hour
+and charge for egress, which matters for desktop streaming (about 1 to 4 GB per hour at 1080p).
+Use them for development and burst capacity, not the base fleet.
+
+Not measured yet: real density at `cpuOvercommit: 2` with several active desktops, and KSM savings
+on a full host. Prices of hosts come from [research/bare-metal.md](research/bare-metal.md).

@@ -20,7 +20,7 @@ driverOptions:
   nested: auto
   reserveMemoryMB: 4096
   reserveVCPU: 2
-  cpuOvercommit: 4
+  cpuOvercommit: 2
   memoryOvercommit: 1.0
   shutdownTimeoutSeconds: 20
   # publicHost: 203.0.113.10        # default: first IPv4 of the uplink

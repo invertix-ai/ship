@@ -43,7 +43,7 @@ defaults:
 	if c.PublicScheme != "https" || c.SandboxAPIURL != c.PublicURL {
 		t.Fatal("derived fields")
 	}
-	if s := c.Sizes["xlarge"]; s.VCPU != 16 || s.PricePerHour != 0.20 {
+	if s := c.Sizes["xlarge"]; s.VCPU != 16 || s.PricePerHour != 0.12 {
 		t.Fatalf("sizes %+v", s)
 	}
 	if n := c.SizeNames(); n[0] != "small" || n[3] != "xlarge" {

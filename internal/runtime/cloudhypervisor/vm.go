@@ -103,16 +103,23 @@ func buildArgs(c Config, v *vm, disk string, blockDev, nested bool) []string {
 		// VM runs contains everything the guest wrote.
 		root += ",direct=on"
 	}
+	mem := fmt.Sprintf("size=%dM", max(v.st.Size.MemoryMB, 256))
+	if !c.DisableKSM {
+		mem += ",mergeable=on"
+	}
 	args := []string{
 		"--api-socket", "path=" + v.path("api.sock"),
 		"--cpus", cpus,
-		"--memory", fmt.Sprintf("size=%dM", max(v.st.Size.MemoryMB, 256)),
+		"--memory", mem,
 		"--firmware", c.Firmware,
 		"--disk", root, "path=" + v.path("config.img") + ",image_type=raw,readonly=on",
 		"--vsock", fmt.Sprintf("cid=%d,socket=%s", v.st.CID, v.path("vsock.sock")),
 		"--serial", "file=" + v.path("serial.log"),
 		"--console", "off",
 		"--rng", "src=/dev/urandom",
+	}
+	if !c.DisableBalloon {
+		args = append(args, "--balloon", "size=0,deflate_on_oom=on,free_page_reporting=on")
 	}
 	if l := v.st.Lease; l != nil {
 		args = append(args, "--net", fmt.Sprintf("tap=%s,mac=%s", l.TAP, l.MAC))

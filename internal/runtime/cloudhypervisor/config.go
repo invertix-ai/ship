@@ -54,11 +54,20 @@ type Config struct {
 	Nested string `yaml:"nested"`
 
 	// Capacity.
-	ReserveMemoryMB  int     `yaml:"reserveMemoryMB"`  // kept for the host (default 2048)
-	ReserveVCPU      int     `yaml:"reserveVCPU"`      // kept for the host (default 1)
-	CPUOvercommit    float64 `yaml:"cpuOvercommit"`    // vCPU per host thread (default 4)
+	ReserveMemoryMB int `yaml:"reserveMemoryMB"` // kept for the host (default 2048)
+	ReserveVCPU     int `yaml:"reserveVCPU"`     // kept for the host (default 1)
+	// CPUOvercommit is guest vCPUs per host thread (default 2). Above about 2, typing and
+	// desktop latency suffer when neighbours are busy.
+	CPUOvercommit    float64 `yaml:"cpuOvercommit"`
 	MemoryOvercommit float64 `yaml:"memoryOvercommit"` // guest MB per host MB (default 1.0)
 	MaxMachines      int     `yaml:"maxMachines"`      // 0 = limited by the address pool
+
+	// DisableKSM turns off mergeable guest memory (on by default: identical pages of guests
+	// booted from the same image are shared by the host's KSM, which the driver enables).
+	DisableKSM bool `yaml:"disableKSM"`
+	// DisableBalloon removes the virtio-balloon device (on by default, size 0 with free page
+	// reporting, so memory the guest frees goes back to the host without any slowdown).
+	DisableBalloon bool `yaml:"disableBalloon"`
 
 	// ShutdownTimeoutSeconds is how long Destroy waits after the ACPI power button before
 	// killing the VM (default 20).
@@ -103,7 +112,7 @@ func (c *Config) defaults() {
 		c.ReserveVCPU = 1
 	}
 	if c.CPUOvercommit == 0 {
-		c.CPUOvercommit = 4
+		c.CPUOvercommit = 2
 	}
 	if c.MemoryOvercommit == 0 {
 		c.MemoryOvercommit = 1

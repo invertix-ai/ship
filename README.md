@@ -44,8 +44,9 @@ bin/ship exec "$id" -- uname -a
 ## Production: one cheap bare-metal server
 
 Cheapest fit (Nov 2026): a Hetzner EX44 (EUR 59/month, 20 threads, 64 GB, 2x NVMe) holds about
-8 sandboxes of 4 vCPU / 8 GB, roughly $0.012 to $0.017 per sandbox-hour against boat.dev's
-$0.036. See [docs/research/bare-metal.md](docs/research/bare-metal.md) and
+8 to 10 fast sandboxes of 4 vCPU / 8 GB, roughly $0.012 to $0.017 per sandbox-hour. The default
+`pro` plan is $10/month with 200 hours included, then $0.03/h. See [docs/pricing.md](docs/pricing.md),
+[docs/research/bare-metal.md](docs/research/bare-metal.md) and
 [deploy/README.md](deploy/README.md):
 
 ```bash

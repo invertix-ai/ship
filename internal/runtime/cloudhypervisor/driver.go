@@ -81,6 +81,10 @@ func New(ctx context.Context, cfg Config, opt Options) (*Driver, error) {
 		d.nested = goruntime.GOARCH == "amd64" && nestedSupported()
 	}
 
+	if !cfg.DisableKSM {
+		enableKSM(d.log)
+	}
+
 	d.disks = opt.Storage
 	if d.disks == nil {
 		switch cfg.Storage {

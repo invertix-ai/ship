@@ -28,7 +28,8 @@ func TestBuildArgs(t *testing.T) {
 	for _, want := range []string{
 		"--api-socket path=/var/lib/ship/vms/sb_1/api.sock",
 		"--cpus boot=2,nested=on",
-		"--memory size=4096M",
+		"--memory size=4096M,mergeable=on",
+		"--balloon size=0,deflate_on_oom=on,free_page_reporting=on",
 		"--firmware /fw/CLOUDHV.fd",
 		"--disk path=/dev/zvol/tank/ship/sb/sb_1,image_type=raw,direct=on path=/var/lib/ship/vms/sb_1/config.img,image_type=raw,readonly=on",
 		"--vsock cid=7,socket=/var/lib/ship/vms/sb_1/vsock.sock",
@@ -43,6 +44,11 @@ func TestBuildArgs(t *testing.T) {
 	args = strings.Join(buildArgs(c, v, "/disks/sb_1.raw", false, false), " ")
 	if strings.Contains(args, "nested") || strings.Contains(args, "direct=on") {
 		t.Errorf("unexpected flags: %s", args)
+	}
+	c.DisableKSM, c.DisableBalloon = true, true
+	args = strings.Join(buildArgs(c, v, "/disks/sb_1.raw", false, false), " ")
+	if strings.Contains(args, "mergeable") || strings.Contains(args, "--balloon") {
+		t.Errorf("ksm/balloon not disabled: %s", args)
 	}
 }
 
@@ -67,7 +73,7 @@ func TestCapacity(t *testing.T) {
 	c := Config{}
 	c.defaults()
 	got := computeCapacity(hostInfo{CPUs: cpus, MemoryMB: mem}, c, []runtime.Size{{VCPU: 2, MemoryMB: 4096}}, 100<<30, 40<<30)
-	if got.TotalVCPU != 12 || got.FreeVCPU != 10 || got.TotalMemoryMB != 13952 || got.FreeMemoryMB != 9856 || got.TotalDiskGB != 100 || got.FreeDiskGB != 40 || got.Machines != 1 {
+	if got.TotalVCPU != 6 || got.FreeVCPU != 4 || got.TotalMemoryMB != 13952 || got.FreeMemoryMB != 9856 || got.TotalDiskGB != 100 || got.FreeDiskGB != 40 || got.Machines != 1 {
 		t.Errorf("%+v", got)
 	}
 	if !fits(got, runtime.Size{VCPU: 2, MemoryMB: 8192}, 0) || fits(got, runtime.Size{VCPU: 2, MemoryMB: 10000}, 0) || fits(got, runtime.Size{VCPU: 1, MemoryMB: 1}, 1) {

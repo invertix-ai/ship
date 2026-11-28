@@ -141,9 +141,11 @@ driverOptions:
   nested: auto                                     # auto | on | off (auto: on for x86_64 when kvm nested=1)
   reserveMemoryMB: 2048                            # memory kept for the host
   reserveVCPU: 1                                   # host threads kept for the host
-  cpuOvercommit: 4                                 # guest vCPUs per host thread
+  cpuOvercommit: 2                                 # guest vCPUs per host thread
   memoryOvercommit: 1.0                            # guest MB per host MB
   maxMachines: 0                                   # 0 = limited by the address pool
+  disableKSM: false                                # true: no mergeable memory / host KSM
+  disableBalloon: false                            # true: no virtio-balloon (free page reporting)
   shutdownTimeoutSeconds: 20                       # ACPI power button grace before kill
   network:
     pool: 10.88.0.0/16                             # one /30 per sandbox: host .1, guest .2

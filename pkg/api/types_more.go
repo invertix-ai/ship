@@ -680,9 +680,13 @@ type LimitsResponse struct {
 	MachineTypes       []MachineType          `json:"machineTypes"`
 	IncludedSeconds    int64                  `json:"includedSeconds"`
 	UsedSeconds        int64                  `json:"usedSeconds"`
-	SavedSnapshots     WindowLimit            `json:"savedSnapshots"`
-	WalletDollars      float64                `json:"walletDollars"`
-	Capacity           *Capacity              `json:"capacity,omitempty"` // free capacity of the cluster
+	// PricePerMonth of the plan in USD (0 for pay as you go).
+	PricePerMonth float64 `json:"pricePerMonth,omitempty"`
+	// OverageDollars is this month's usage past the included allowance.
+	OverageDollars float64     `json:"overageDollars"`
+	SavedSnapshots WindowLimit `json:"savedSnapshots"`
+	WalletDollars  float64     `json:"walletDollars"`
+	Capacity       *Capacity   `json:"capacity,omitempty"` // free capacity of the cluster
 }
 
 type MachineType struct {

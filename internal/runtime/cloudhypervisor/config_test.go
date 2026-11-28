@@ -27,7 +27,7 @@ func TestConfigFromExample(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.ZFSDataset != "tank/ship" || c.Network.Uplink != "eno1" || c.Network.IPv6Prefix != "2a01:4f8:1:2::/64" ||
-		c.Network.SSHPortBase != 22000 || c.CPUOvercommit != 4 || c.Firmware != "/opt/ship/firmware/CLOUDHV.fd" {
+		c.Network.SSHPortBase != 22000 || c.CPUOvercommit != 2 || c.Firmware != "/opt/ship/firmware/CLOUDHV.fd" {
 		t.Errorf("%+v", c)
 	}
 }
