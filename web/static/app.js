@@ -312,9 +312,9 @@
     var google = h('div', { hidden: true });
     api('GET', '/auth/methods', undefined, { noRedirect: true }).then(function (m) {
       if (!m || !m.google) return;
-      var doms = m.allowedEmailDomains || [];
+      var restricted = !!m.restricted;
       replace(google, h('a', { class: 'btn primary google', href: '/api/v1/auth/google' + qs({ next: next }) }, 'Sign in with Google'),
-        doms.length ? h('p', { class: 'muted' }, 'For @' + doms.join(', @') + ' accounts.') : null,
+        restricted ? h('p', { class: 'muted' }, 'Private beta.') : null,
         h('div', { class: 'or' }, 'or'));
       google.hidden = false;
     }).catch(function () { /* password sign-in still works */ });

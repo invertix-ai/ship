@@ -157,7 +157,7 @@ func TestGoogleSignInDomain(t *testing.T) {
 	var mm map[string]any
 	_ = json.NewDecoder(m.Body).Decode(&mm)
 	m.Body.Close()
-	if mm["google"] != true || mm["allowedEmailDomains"].([]any)[0] != "invertix.ai" {
+	if mm["google"] != true || mm["restricted"] != true || mm["allowedEmailDomains"] != nil {
 		t.Fatalf("methods: %v", mm)
 	}
 }

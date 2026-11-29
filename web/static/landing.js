@@ -42,8 +42,8 @@
     account.href = '/sandboxes';
   }).catch(function () {
     getJSON('/api/v1/auth/methods').then(function (m) {
-      var doms = (m && m.allowedEmailDomains) || [];
-      note.textContent = doms.length ? 'For @' + doms.join(', @') + ' accounts.' : '';
+      var restricted = !!(m && m.restricted);
+      note.textContent = restricted ? 'Private beta.' : '';
       if (!m || !m.google) { signup.href = '/signin'; signup.textContent = 'Sign in'; }
     }).catch(function () { /* keep the defaults */ });
   });

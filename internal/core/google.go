@@ -37,7 +37,7 @@ func (c *Core) GoogleAllowed(id GoogleIdentity) error {
 			return nil
 		}
 	}
-	return Forbidden("domain_not_allowed", "sign in is limited to %s accounts for now", "@"+strings.Join(doms, ", @"))
+	return Forbidden("domain_not_allowed", "this account is not part of the private beta")
 }
 
 // GoogleSignIn signs in the account linked to a verified Google identity, creating it
