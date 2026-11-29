@@ -5,6 +5,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -38,6 +39,52 @@ type Plan struct {
 	SavedSnapshots  int   `yaml:"savedSnapshots"`
 	// PricePerMonth is the subscription price in USD (informational; reported by /limits).
 	PricePerMonth float64 `yaml:"pricePerMonth"`
+	// Egress limits outbound network of sandboxes on this plan (abuse protection).
+	Egress Egress `yaml:"egress"`
+	// CPUGuard stops sandboxes that keep every vCPU busy for a long time (mining).
+	CPUGuard CPUGuard `yaml:"cpuGuard"`
+}
+
+// Egress of a plan. Mode "open" (default) lets users choose any network policy.
+// Mode "restricted" forces allow-list mode: sandboxes reach only Allow (plus the Ship API
+// and public URL hosts) and up to MaxUserDomains domains the user adds; open mode and
+// IP or CIDR entries are refused.
+type Egress struct {
+	Mode           string   `yaml:"mode"`
+	Allow          []string `yaml:"allow"`          // default DefaultEgressAllow()
+	MaxUserDomains int      `yaml:"maxUserDomains"` // default 20; -1 = none
+}
+
+// Restricted reports whether the plan forces an allow list.
+func (e Egress) Restricted() bool { return e.Mode == "restricted" }
+
+// CPUGuard stops a sandbox whose average CPU use (share of its vCPUs, measured on the host)
+// stays at or above Threshold over Window. Zero Threshold turns it off.
+type CPUGuard struct {
+	Threshold float64       `yaml:"threshold"` // e.g. 0.9
+	Window    time.Duration `yaml:"window"`    // default 30m
+}
+
+// Enabled reports whether the guard is on.
+func (g CPUGuard) Enabled() bool { return g.Threshold > 0 }
+
+// DefaultEgressAllow is what restricted plans may reach: code hosts, package registries,
+// OS mirrors, container registries, model hubs and AI APIs.
+func DefaultEgressAllow() []string {
+	return []string{
+		"github.com", "*.github.com", "*.githubusercontent.com", "ghcr.io", "*.ghcr.io",
+		"gitlab.com", "*.gitlab.com", "bitbucket.org",
+		"registry.npmjs.org", "*.npmjs.org", "registry.yarnpkg.com", "nodejs.org", "deb.nodesource.com",
+		"pypi.org", "*.pypi.org", "files.pythonhosted.org", "*.pythonhosted.org", "astral.sh", "*.astral.sh",
+		"proxy.golang.org", "sum.golang.org", "go.dev", "*.go.dev", "storage.googleapis.com",
+		"crates.io", "*.crates.io", "static.rust-lang.org", "sh.rustup.rs",
+		"rubygems.org", "*.rubygems.org", "repo.maven.apache.org", "repo1.maven.org", "*.gradle.org",
+		"archive.ubuntu.com", "*.archive.ubuntu.com", "security.ubuntu.com", "ports.ubuntu.com",
+		"*.launchpadcontent.net", "deb.debian.org", "dl-cdn.alpinelinux.org",
+		"registry-1.docker.io", "auth.docker.io", "*.docker.io", "*.docker.com", "quay.io", "*.quay.io",
+		"huggingface.co", "*.huggingface.co", "*.hf.co",
+		"api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com", "openrouter.ai",
+	}
 }
 
 type Defaults struct {
@@ -104,6 +151,18 @@ type Config struct {
 	Placement string `yaml:"placement"`
 	// Node configures `shipd node` (only read on node hosts).
 	Node NodeServer `yaml:"node"`
+	// Legal fills the terms of service, acceptable use policy and abuse page served at
+	// /terms, /acceptable-use and /abuse.
+	Legal Legal `yaml:"legal"`
+}
+
+// Legal identifies the operator of this Ship service.
+type Legal struct {
+	Operator     string `yaml:"operator"`     // company or person running the service
+	Contact      string `yaml:"contact"`      // general contact email
+	AbuseEmail   string `yaml:"abuseEmail"`   // where abuse reports go
+	Jurisdiction string `yaml:"jurisdiction"` // governing law, e.g. "Germany"
+	Effective    string `yaml:"effective"`    // date the terms take effect, e.g. 2026-12-01
 }
 
 // NodeRef is a remote node as seen from the control plane. `shipd node info` on the node
@@ -172,7 +231,9 @@ func DefaultSizes() map[string]Size {
 
 func DefaultPlans() map[string]Plan {
 	return map[string]Plan{
-		"free": {Concurrency: 5, StartsPerMinute: 30, StartsPerHour: 300, StartsPerDay: 2000, IncludedSeconds: 0, SavedSnapshots: 10},
+		// free: outbound limited to an allow list and the CPU guard on (docs/abuse.md).
+		"free": {Concurrency: 5, StartsPerMinute: 30, StartsPerHour: 300, StartsPerDay: 2000, IncludedSeconds: 0, SavedSnapshots: 10,
+			Egress: Egress{Mode: "restricted"}, CPUGuard: CPUGuard{Threshold: 0.9, Window: 30 * time.Minute}},
 		// pro: $10/month with 200 default-size hours, then the type price per hour
 		// (default $0.03/h). See docs/pricing.md for the unit economics.
 		"pro":       {Concurrency: 10, StartsPerMinute: 60, StartsPerHour: 600, StartsPerDay: 5000, IncludedSeconds: 200 * 3600, SavedSnapshots: 50, PricePerMonth: 10},
@@ -370,6 +431,32 @@ func (c *Config) ApplyDefaults() {
 	if c.Placement == "" {
 		c.Placement = "spread"
 	}
+	if c.Legal.Operator == "" {
+		c.Legal.Operator = "the operator of this Ship service"
+	}
+	if c.Legal.AbuseEmail == "" {
+		if u, err := url.Parse(c.PublicURL); err == nil && strings.Contains(u.Hostname(), ".") && net.ParseIP(u.Hostname()) == nil {
+			c.Legal.AbuseEmail = "abuse@" + strings.TrimPrefix(u.Hostname(), "api.")
+		}
+	}
+	if c.Legal.Contact == "" {
+		c.Legal.Contact = c.Legal.AbuseEmail
+	}
+	for name, p := range c.Plans {
+		if p.Egress.Mode == "" {
+			p.Egress.Mode = "open"
+		}
+		if p.Egress.Restricted() && p.Egress.Allow == nil {
+			p.Egress.Allow = DefaultEgressAllow()
+		}
+		if p.Egress.MaxUserDomains == 0 {
+			p.Egress.MaxUserDomains = 20
+		}
+		if p.CPUGuard.Enabled() && p.CPUGuard.Window == 0 {
+			p.CPUGuard.Window = 30 * time.Minute
+		}
+		c.Plans[name] = p
+	}
 	n := &c.Node
 	if n.Listen == "" {
 		n.Listen = ":7070"
@@ -414,6 +501,17 @@ func (c *Config) Validate() error {
 		}
 		if n.Token == "" {
 			return fmt.Errorf("config: nodes[%s]: token or tokenFile is required", n.Name)
+		}
+	}
+	for name, p := range c.Plans {
+		if p.Egress.Mode != "open" && p.Egress.Mode != "restricted" {
+			return fmt.Errorf("config: plans.%s.egress.mode %q: want open or restricted", name, p.Egress.Mode)
+		}
+		if p.CPUGuard.Threshold < 0 || p.CPUGuard.Threshold > 1 {
+			return fmt.Errorf("config: plans.%s.cpuGuard.threshold %v: want 0 (off) to 1", name, p.CPUGuard.Threshold)
+		}
+		if p.CPUGuard.Enabled() && p.CPUGuard.Window < 5*time.Minute {
+			return fmt.Errorf("config: plans.%s.cpuGuard.window %s: want at least 5m", name, p.CPUGuard.Window)
 		}
 	}
 	if c.Driver == "none" && len(c.Nodes) == 0 {

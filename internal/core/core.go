@@ -49,6 +49,7 @@ type Core struct {
 	booting map[string]chan struct{} // closed when a boot finishes
 	clients map[string]*agentConn
 	health  map[string]int // consecutive failed health checks
+	cpu     cpuTracker     // CPU guard samples
 	rawPort *rawPorts
 	limiter *rateLimiter
 
@@ -116,6 +117,7 @@ func (c *Core) Start(ctx context.Context) error {
 	c.prewarm(ctx)
 	c.loop("reconcile", 5*time.Second, c.reconcile)
 	c.loop("health", 15*time.Second, c.healthCheck)
+	c.loop("cpuguard", cpuGuardInterval, c.cpuGuard)
 	c.loop("snapshots", c.cfg.Defaults.SnapshotInterval, c.periodicSnapshots)
 	c.loop("retention", 10*time.Minute, c.retention)
 	c.loop("deletions", 3*time.Second, c.processDeletions)

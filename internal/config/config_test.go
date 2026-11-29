@@ -76,3 +76,32 @@ func TestParseDuration(t *testing.T) {
 		t.Fatal("want error")
 	}
 }
+
+func TestPlanGuardsFromYAML(t *testing.T) {
+	dir := t.TempDir()
+	p := dir + "/shipd.yaml"
+	yml := "dataDir: " + dir + "\ndriver: fake\nplans:\n  free:\n    egress: {mode: restricted, maxUserDomains: 3}\n    cpuGuard: {threshold: 0.8, window: 45m}\n  pro: {}\n"
+	if err := os.WriteFile(p, []byte(yml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := c.Plans["free"]
+	if !f.Egress.Restricted() || f.Egress.MaxUserDomains != 3 || len(f.Egress.Allow) == 0 || f.CPUGuard.Window != 45*time.Minute || f.CPUGuard.Threshold != 0.8 {
+		t.Fatalf("free %+v", f)
+	}
+	if pr := c.Plans["pro"]; pr.Egress.Restricted() || pr.CPUGuard.Enabled() {
+		t.Fatalf("pro %+v", pr)
+	}
+	if def := DefaultPlans()["free"]; !def.Egress.Restricted() || !def.CPUGuard.Enabled() {
+		t.Fatalf("default free plan has no guards: %+v", def)
+	}
+	if err := os.WriteFile(p, []byte("dataDir: "+dir+"\ndriver: fake\nplans:\n  free:\n    egress: {mode: wide}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(p); err == nil {
+		t.Fatal("bad egress mode accepted")
+	}
+}

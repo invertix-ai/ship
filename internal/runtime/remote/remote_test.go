@@ -94,6 +94,12 @@ func TestDriverOverTunnel(t *testing.T) {
 		t.Fatalf("exec: %v %+v", err, r)
 	}
 
+	// The CPU guard reads host CPU time through the node.
+	fd.SetCPU("sb_1", 90*time.Second)
+	if v, err := c.CPUTime(ctx, "sb_1"); err != nil || v != 90*time.Second {
+		t.Fatalf("cpu time %s %v", v, err)
+	}
+
 	ref, err := c.Snapshot(ctx, "sb_1", "auto")
 	if err != nil || ref.SandboxID != "sb_1" {
 		t.Fatalf("snapshot %+v %v", ref, err)

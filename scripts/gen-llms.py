@@ -16,7 +16,7 @@ COPIES = {  # served name -> source
     "guest-agent.md": "internal/guest/README.md",
     "sandbox-image.md": "images/sandbox/README.md",
 }
-ORDER = ["agent-prompt.md", "status.md", "cli.md", "mcp.md", "sdks.md", "self-hosting.md", "multi-node.md",
+ORDER = ["agent-prompt.md", "status.md", "cli.md", "mcp.md", "sdks.md", "self-hosting.md", "multi-node.md", "abuse.md",
          "architecture.md", "integrated-agents.md", "guest-agent.md", "sandbox-image.md",
          "research/bare-metal.md"]
 

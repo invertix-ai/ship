@@ -50,6 +50,7 @@ type Info struct {
 	Capacity     runtime.Capacity     `json:"capacity"`
 	LiveFork     bool                 `json:"liveFork"`
 	Prewarm      bool                 `json:"prewarm"`
+	CPUTime      bool                 `json:"cpuTime"`
 }
 
 // callRequest carries the arguments of every method; each uses a few fields.
@@ -82,6 +83,7 @@ type callResponse struct {
 	GuestNetwork *agentapi.GuestNetwork `json:"guestNetwork,omitempty"`
 	HostAddress  string                 `json:"hostAddress,omitempty"`
 	OK           bool                   `json:"ok,omitempty"`
+	CPUNanos     int64                  `json:"cpuNanos,omitempty"`
 }
 
 type wireError struct {

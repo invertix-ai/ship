@@ -1,0 +1,24 @@
+{{template "head" .}}
+<h1>Report abuse</h1>
+<p class="meta">Operated by {{.Operator}}.</p>
+
+<p>Sandboxes on this service run software chosen by their users. If traffic or content from one
+of them harms you, email <a href="mailto:{{.AbuseEmail}}">{{.AbuseEmail}}</a>. We read every report and
+act on credible ones, usually by stopping the sandbox and suspending the account.</p>
+
+<h2>What to include</h2>
+<ul>
+  <li>The source IP address or the URL (sandbox URLs look like <code>&lt;name&gt;-&lt;port&gt;.{{.HostDomain}}</code>).</li>
+  <li>The time of the activity, with time zone (UTC preferred).</li>
+  <li>What happened: spam, scan, attack, phishing, malware, copyright, other.</li>
+  <li>Evidence: log lines, email headers, screenshots. Do not send malware samples as attachments.</li>
+</ul>
+
+<h2>Copyright and illegal content</h2>
+<p>For copyright notices, also include the work you own, the infringing URL, and a statement that
+you are the owner or authorized to act for them. Reports of child sexual abuse material go to the
+authorities as well; we preserve the evidence and cooperate.</p>
+
+<h2>Security issues in ship itself</h2>
+<p>Report vulnerabilities in the service to {{.Contact}}, not to the abuse address.</p>
+{{template "foot" .}}

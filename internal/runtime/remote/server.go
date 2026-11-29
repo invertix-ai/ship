@@ -128,6 +128,7 @@ func (s *Server) Info(ctx context.Context) Info {
 	in.Capacity, _ = s.d.Capacity(ctx)
 	_, in.LiveFork = s.d.(runtime.LiveForker)
 	_, in.Prewarm = s.d.(runtime.Prewarmer)
+	_, in.CPUTime = s.d.(runtime.CPUSampler)
 	return in
 }
 
@@ -224,6 +225,15 @@ func (s *Server) call(w http.ResponseWriter, r *http.Request) {
 			// inherit the request context.
 			p.Prewarm(context.WithoutCancel(ctx), req.Image, *req.Size)
 		}
+	case "CPUTime":
+		cs, ok := d.(runtime.CPUSampler)
+		if !ok {
+			err = runtime.ErrUnsupported
+			break
+		}
+		var v time.Duration
+		v, err = cs.CPUTime(ctx, req.SandboxID)
+		out.CPUNanos = int64(v)
 	case "GuestNetwork":
 		if gn, ok := d.(guestNetworker); ok {
 			if n, ok := gn.GuestNetwork(req.SandboxID); ok {

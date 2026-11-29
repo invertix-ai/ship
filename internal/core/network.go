@@ -94,6 +94,7 @@ func (c *Core) effectiveNetwork(sb *store.Sandbox, env *store.Environment) api.N
 		apply(sb.NetworkRequest)
 		p.Source = "sandbox"
 	}
+	c.clampEgress(&p, c.orgPlan(sb.OrgID).Egress)
 	now := c.now()
 	p.UpdatedAt = &now
 	return p
@@ -122,6 +123,11 @@ func (c *Core) SetNetwork(ctx context.Context, p *Principal, ref string, req api
 	}
 	if err := validateNetwork(&req); err != nil {
 		return nil, err
+	}
+	if org, err := c.st.GetOrg(ctx, sb.OrgID); err == nil {
+		if err := c.checkEgress(org, &req); err != nil {
+			return nil, err
+		}
 	}
 	var env *store.Environment
 	if sb.EnvironmentID != nil {

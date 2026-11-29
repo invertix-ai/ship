@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,6 +25,26 @@ type Env struct {
 	// Admin is a principal for the bootstrap admin (API key auth, full scope).
 	Admin    *core.Principal
 	AdminKey string
+	clock    *clock
+}
+
+// clock is real time plus an offset tests can advance.
+type clock struct {
+	mu  sync.Mutex
+	off time.Duration
+}
+
+func (k *clock) now() time.Time {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return time.Now().UTC().Add(k.off)
+}
+
+// Advance moves the Core's clock forward (time-based guards and windows).
+func (e *Env) Advance(d time.Duration) {
+	e.clock.mu.Lock()
+	e.clock.off += d
+	e.clock.mu.Unlock()
 }
 
 // New builds an Env. mutate may adjust the config before Core is created.
@@ -61,7 +82,8 @@ func NewWithNodes(t testing.TB, nodes func(local *FakeDriver) []core.Node, mutat
 	if nodes != nil {
 		ns = nodes(d)
 	}
-	c, err := core.New(core.Options{Config: cfg, Store: st, Keyring: kr, Nodes: ns,
+	clk := &clock{}
+	c, err := core.New(core.Options{Config: cfg, Store: st, Keyring: kr, Nodes: ns, Now: clk.now,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test"})
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +103,7 @@ func NewWithNodes(t testing.TB, nodes func(local *FakeDriver) []core.Node, mutat
 		c.Close()
 		st.Close()
 	})
-	return &Env{Core: c, Driver: d, Store: st, Config: cfg, Admin: p, AdminKey: b}
+	return &Env{Core: c, Driver: d, Store: st, Config: cfg, Admin: p, AdminKey: b, clock: clk}
 }
 
 // WaitState polls until the sandbox reaches state (or fails the test after 10 s).

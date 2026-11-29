@@ -51,6 +51,28 @@ type FakeDriver struct {
 	// missed its per-boot config); Restart fixes it.
 	StaleTokenOnce bool
 	Calls          []string
+	cpu            map[string]time.Duration
+}
+
+// SetCPU sets the host CPU time CPUTime reports for a machine.
+func (d *FakeDriver) SetCPU(id string, v time.Duration) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.cpu == nil {
+		d.cpu = map[string]time.Duration{}
+	}
+	d.cpu[id] = v
+}
+
+// CPUTime implements runtime.CPUSampler.
+func (d *FakeDriver) CPUTime(ctx context.Context, id string) (time.Duration, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	m, ok := d.machines[id]
+	if !ok || m.m.State != "running" {
+		return 0, runtime.ErrNotRunning
+	}
+	return d.cpu[id], nil
 }
 
 func NewFakeDriver() *FakeDriver {

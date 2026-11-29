@@ -4,6 +4,7 @@ package netpol
 
 import (
 	"context"
+	"fmt"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -21,7 +22,8 @@ func TestNFTSyntax(t *testing.T) {
 		t.Skip("needs root")
 	}
 	pool := netip.MustParsePrefix("10.88.0.0/16")
-	h := HostRules{Pool: pool, APIPort: 8080, DNSPort: 10053, Blocked: []netip.Prefix{netip.MustParsePrefix("169.254.0.0/16")}}
+	h := HostRules{Pool: pool, APIPort: 8080, DNSPort: 10053, Blocked: []netip.Prefix{netip.MustParsePrefix("169.254.0.0/16")},
+		BlockedTCPPorts: DefaultBlockedTCPPorts(), NewConnPerSecond: 20, NewConnBurst: 400}
 	var sbs []SandboxRules
 	for i, p := range []api.NetworkPolicy{
 		{Mode: "open"},
@@ -33,7 +35,7 @@ func TestNFTSyntax(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, _, g := (&Pool{prefix: pool}).Subnet(i)
-		s := SandboxRules{Index: i, TAP: TAPName(i), Guest4: g, Rules: r, Ports: []PortMap{{20000 + i, 22, "tcp"}, {40000 + i, 53, "udp"}}}
+		s := SandboxRules{SandboxID: fmt.Sprintf("sb_test%d", i), Index: i, TAP: TAPName(i), Guest4: g, Rules: r, Ports: []PortMap{{20000 + i, 22, "tcp"}, {40000 + i, 53, "udp"}}}
 		if i == 2 {
 			s.Guest6 = netip.MustParseAddr("2001:db8:2::1002")
 			s.Dyn4 = map[netip.Addr]time.Time{netip.MustParseAddr("140.82.112.3"): time.Now().Add(time.Minute)}

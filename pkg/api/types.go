@@ -303,7 +303,7 @@ type NetworkPolicy struct {
 	Inbound      string     `json:"inbound"` // open | ship-only
 	InboundAllow []string   `json:"inboundAllow"`
 	APIBound     bool       `json:"apiBound"`
-	Source       string     `json:"source"` // environment | sandbox | default
+	Source       string     `json:"source"` // environment | sandbox | default | plan
 	UpdatedAt    *time.Time `json:"updatedAt"`
 }
 

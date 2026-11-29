@@ -6776,7 +6776,7 @@ components:
           type: boolean
         source:
           type: string
-          description: "environment | sandbox | default"
+          description: "environment | sandbox | default | plan (a restricted plan set the allow list)"
         updatedAt:
           type:
             - string

@@ -25,6 +25,7 @@ integrations can switch by changing the base URL.
 | Network policy | outbound open / deny / allow-list of domains and CIDRs, inbound ship-only and allow-from lists, enforced on the host with nftables and a DNS proxy |
 | Teams and keys | organizations, members, invites, shared or private sandboxes, scoped and expiring API keys, sandbox-bound keys, rotation, usage |
 | Events | signed webhooks (ready, error, archived, hydrated, degraded, recovered), OpenTelemetry export |
+| Abuse protection | SMTP and mining ports blocked, per-sandbox new-connection rate limit, allow-list egress and a CPU guard on the free plan, account suspension, terms, acceptable use and abuse pages ([docs/abuse.md](docs/abuse.md)) |
 | Data | data retention policy, zero data retention, snapshots off, monitoring off, account close |
 | Agent native | agent self-signup with a human claim, `--json` everywhere, `--help` with examples, MCP server (`ship mcp`, and `/mcp` over HTTP), `/llms.txt`, a skill, a copy-paste [agent prompt](docs/agent-prompt.md) |
 | Evals | Harbor environment adapter, Eve sandbox provider, episode runner |

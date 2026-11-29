@@ -102,7 +102,51 @@ func main() {
 	setPassword.Flags().StringVar(&password, "password", "", "new password (required)")
 	_ = setPassword.MarkFlagRequired("login")
 	_ = setPassword.MarkFlagRequired("password")
-	admin.AddCommand(createUser, createKey, setPassword)
+	var reason string
+	suspend := &cobra.Command{Use: "suspend <login|org_id>", Short: "Suspend an account: block starts and stop its running sandboxes (abuse)", Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return withCore(cmd.Context(), loadCfg, logLevel, func(ctx context.Context, c *core.Core) error {
+				org, err := c.OrgForLogin(ctx, args[0])
+				if err != nil {
+					return err
+				}
+				if _, err := c.SuspendOrg(ctx, org.ID, reason, true); err != nil {
+					return err
+				}
+				fmt.Printf("suspended %s (%s); the running shipd stops its sandboxes within seconds\n", org.Name, org.ID)
+				return nil
+			})
+		}}
+	suspend.Flags().StringVar(&reason, "reason", "", "reason shown to the account (e.g. \"abuse report 2026-11-29: port scan\")")
+	unsuspend := &cobra.Command{Use: "unsuspend <login|org_id>", Short: "Lift a suspension", Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return withCore(cmd.Context(), loadCfg, logLevel, func(ctx context.Context, c *core.Core) error {
+				org, err := c.OrgForLogin(ctx, args[0])
+				if err != nil {
+					return err
+				}
+				if _, err := c.SuspendOrg(ctx, org.ID, "", false); err != nil {
+					return err
+				}
+				fmt.Printf("unsuspended %s (%s)\n", org.Name, org.ID)
+				return nil
+			})
+		}}
+	setPlan := &cobra.Command{Use: "set-plan <login|org_id> <plan>", Short: "Move an account to another plan (e.g. lift the free plan's network and CPU limits)", Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return withCore(cmd.Context(), loadCfg, logLevel, func(ctx context.Context, c *core.Core) error {
+				org, err := c.OrgForLogin(ctx, args[0])
+				if err != nil {
+					return err
+				}
+				if _, err := c.SetOrgPlan(ctx, org.ID, args[1]); err != nil {
+					return err
+				}
+				fmt.Printf("%s (%s) is now on plan %s\n", org.Name, org.ID, args[1])
+				return nil
+			})
+		}}
+	admin.AddCommand(createUser, createKey, setPassword, suspend, unsuspend, setPlan)
 
 	ver := &cobra.Command{Use: "version", Short: "Print the version", Run: func(cmd *cobra.Command, args []string) {
 		fmt.Println("shipd", version)

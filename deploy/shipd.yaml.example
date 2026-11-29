@@ -45,6 +45,10 @@ driverOptions:
     sshPortBase: 22000
     rawPortMin: 40000
     rawPortMax: 49999
+    # Abuse guard for every sandbox (docs/abuse.md):
+    # blockedTcpPorts: [25, 465, 587, 2525, 3333, 4444, 5555, 7777, 14433, 14444, 45560, 45700]
+    # newConnPerSecond: 20
+    # newConnBurst: 400
     # upstreamDns: [1.1.1.1, 9.9.9.9]  # default: systemd-resolved upstreams
 
 # More hosts (docs/multi-node.md): run `shipd node` on each and list it here.
@@ -56,3 +60,17 @@ driverOptions:
 #     url: https://203.0.113.20:7070
 #     tokenFile: /etc/ship/nodes/fsn1-node2.token
 #     fingerprint: sha256:...
+
+# Terms, acceptable use and abuse contact served at /terms, /acceptable-use and /abuse.
+legal:
+  operator: "@DOMAIN@"            # your company name
+  contact: "support@@DOMAIN@"
+  abuseEmail: "abuse@@DOMAIN@"
+  # jurisdiction: Germany
+  # effective: 2026-12-01
+
+# The free plan restricts outbound network to an allow list and stops sandboxes that keep
+# every vCPU busy for 30 minutes (docs/abuse.md). If everyone who can sign up is trusted,
+# start them on pro instead, or move single accounts with `shipd admin set-plan <login> pro`.
+# defaults:
+#   plan: pro

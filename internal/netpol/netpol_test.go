@@ -435,3 +435,34 @@ func TestDNSProxyServes(t *testing.T) {
 		t.Errorf("rcode %d", r.Rcode)
 	}
 }
+
+func TestRenderAbuseGuard(t *testing.T) {
+	pool := netip.MustParsePrefix("10.88.0.0/16")
+	r, err := Compile(api.NetworkPolicy{Mode: "open"}, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, g := (&Pool{prefix: pool}).Subnet(0)
+	sb := SandboxRules{Index: 0, TAP: TAPName(0), Guest4: g, Rules: r}
+	h := HostRules{Pool: pool, APIPort: 8080, DNSPort: 10053, BlockedTCPPorts: []int{25, 3333}, NewConnPerSecond: 20, NewConnBurst: 400}
+	out := Render(h, []SandboxRules{sb}, time.Now())
+	chain := out[strings.Index(out, "chain sb0_out {"):]
+	chain = chain[:strings.Index(chain, "\n\t}")]
+	ports := strings.Index(chain, "tcp dport { 25, 3333 } counter reject with tcp reset")
+	limit := strings.Index(chain, "ct state new limit rate over 20/second burst 400 packets counter drop")
+	accept := strings.Index(chain, "\t\taccept")
+	if ports < 0 || limit < 0 || !(ports < limit && limit < accept) {
+		t.Fatalf("guard rules missing or after accept (ports %d limit %d accept %d):\n%s", ports, limit, accept, chain)
+	}
+	// Off: no rules.
+	out = Render(HostRules{Pool: pool}, []SandboxRules{sb}, time.Now())
+	if strings.Contains(out, "reject with tcp reset\n\t\tct") || strings.Contains(out, "counter reject") || strings.Contains(out, "limit rate") {
+		t.Fatalf("guard rendered while off:\n%s", out)
+	}
+	// Defaults: on, with SMTP blocked.
+	var c Config
+	c.defaults()
+	if c.NewConnPerSecond != 20 || c.BlockedTCPPorts[0] != 25 {
+		t.Fatalf("defaults %+v", c)
+	}
+}

@@ -33,6 +33,7 @@ func (c *Core) reconcile(ctx context.Context) {
 			c.bg(func(bctx context.Context) { c.releaseWarm(bctx, id) })
 		}
 	}
+	c.stopSuspended(ctx, sbs)
 	_ = c.st.PruneStarts(ctx, now.Add(-25*time.Hour))
 	_ = c.st.IdemPrune(ctx, now.Add(-24*time.Hour))
 	_ = c.st.DeleteExpiredAgentAuth(ctx, now.Add(-time.Hour))

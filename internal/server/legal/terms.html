@@ -1,0 +1,70 @@
+{{template "head" .}}
+<h1>Terms of service</h1>
+<p class="meta">Operated by {{.Operator}}.{{if .Effective}} Effective {{.Effective}}.{{end}}</p>
+
+<p>These terms apply to your use of the ship sandbox service at {{.PublicURL}} (the "service").
+By creating an account, signing in, or using the API, CLI, SDKs or MCP tools, you agree to them
+and to the <a href="/acceptable-use">acceptable use policy</a>, which is part of these terms.</p>
+
+<h2>1. The service</h2>
+<p>The service gives you virtual machines ("sandboxes") with root access, storage, snapshots
+and network access, and tools to run software in them. Features, limits and plans may change.
+Access may be limited to invited people or organizations.</p>
+
+<h2>2. Your account</h2>
+<ul>
+  <li>You are responsible for everything done with your account, its API keys and its sandboxes,
+      including by AI agents and automations you connect to it.</li>
+  <li>Keep your credentials secret. Tell us at {{.Contact}} if you think they leaked.</li>
+  <li>One person or organization per account; do not create accounts to get around limits or a suspension.</li>
+</ul>
+
+<h2>3. Acceptable use and limits</h2>
+<p>You must follow the <a href="/acceptable-use">acceptable use policy</a>. To protect the
+service and the networks it runs on, plans can limit outbound network access, block some ports
+(such as SMTP), rate limit new connections, and stop sandboxes that keep every CPU busy for a long time.</p>
+
+<h2>4. Your content</h2>
+<p>You keep all rights to the code, data and files you put in sandboxes ("your content"). You
+give us only the rights needed to run the service for you: store it, snapshot it, copy it when
+you fork, and delete it when you or the retention settings say so. You are responsible for
+having the rights to your content and for backups of anything important.</p>
+
+<h2>5. Data and retention</h2>
+<p>Stopped sandboxes and their snapshots are kept for a limited time (14 days by default) and
+then deleted. Deleted data cannot be recovered. Organization settings can turn off snapshots and
+monitoring or enable zero data retention.</p>
+
+<h2>6. Suspension and termination</h2>
+<p>We may stop sandboxes, suspend accounts or remove content, with or without notice, when we
+reasonably believe the terms or the acceptable use policy are broken, to respond to an abuse
+report or a legal request, or to protect the service, other users or third parties. You can stop
+using the service and close your account at any time.</p>
+
+<h2>7. No warranty</h2>
+<p>The service is provided "as is" and "as available", without warranties of any kind, express or
+implied, including availability, fitness for a particular purpose and non-infringement. Sandboxes
+can be stopped, restarted or lost; do not rely on them as the only copy of anything.</p>
+
+<h2>8. Limitation of liability</h2>
+<p>To the extent the law allows, {{.Operator}} is not liable for indirect, incidental,
+special, consequential or punitive damages, or for lost profits, revenue or data, and its total
+liability for any claim about the service is limited to the amounts you paid for the service in
+the 12 months before the claim (or 100 USD if you paid nothing).</p>
+
+<h2>9. Indemnity</h2>
+<p>You will defend and indemnify {{.Operator}} against claims by third parties arising from
+your content or from your use of the service in breach of these terms.</p>
+
+<h2>10. Changes</h2>
+<p>We may change these terms. We will post the new version here and, for material changes, tell
+account holders in advance where we can. Using the service after a change takes effect means
+you accept it.</p>
+
+<h2>11. Law</h2>
+<p>{{if .Jurisdiction}}These terms are governed by the laws of {{.Jurisdiction}}, without regard to
+conflict of laws rules.{{else}}These terms are governed by the laws of the place where {{.Operator}} is established.{{end}}</p>
+
+<h2>12. Contact</h2>
+<p>Questions: {{.Contact}}. Abuse reports: {{.AbuseEmail}} (see <a href="/abuse">report abuse</a>).</p>
+{{template "foot" .}}

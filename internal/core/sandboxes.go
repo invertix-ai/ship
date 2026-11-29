@@ -330,6 +330,9 @@ func (c *Core) newRecord(ctx context.Context, p *Principal, o newRecordOpts) (*s
 		if err := validateNetwork(o.network); err != nil {
 			return nil, err
 		}
+		if err := c.checkEgress(p.Org, o.network); err != nil {
+			return nil, err
+		}
 		n := *o.network
 		sb.NetworkRequest = &n
 	}

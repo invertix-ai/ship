@@ -1,0 +1,25 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · ship</title>
+<script>try { var t = localStorage.getItem('ship_theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
+<link rel="stylesheet" href="/landing.css?v=4">
+<style>.legal{max-width:44rem;margin:0 auto;padding:2rem 1.25rem 4rem;line-height:1.6}.legal h1{font-size:2rem;margin-bottom:.25rem}.legal h2{font-size:1.15rem;margin-top:2rem}.legal li{margin:.35rem 0}.legal .meta{opacity:.7}</style>
+</head>
+<body>
+<header class="bar"><a class="logo" href="/">ship</a><div class="bar-right"><button class="theme-toggle" type="button"></button></div></header>
+<main class="legal">
+{{end}}
+{{define "foot"}}</main>
+<footer class="foot">
+  <a href="/terms">Terms</a>
+  <a href="/acceptable-use">Acceptable use</a>
+  <a href="/abuse">Report abuse</a>
+  <a href="/docs">Docs</a>
+</footer>
+<script src="/theme.js?v=4"></script>
+</body>
+</html>
+{{end}}

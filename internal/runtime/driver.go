@@ -60,6 +60,13 @@ type Prewarmer interface {
 	Prewarm(ctx context.Context, image string, size Size)
 }
 
+// CPUSampler is implemented by drivers that can report the host CPU time a machine has
+// used (the CPU guard). It is measured on the host, so a guest cannot hide it. The counter
+// may restart from zero when the machine restarts.
+type CPUSampler interface {
+	CPUTime(ctx context.Context, sandboxID string) (time.Duration, error)
+}
+
 type LiveForker interface {
 	// CaptureLive pauses the machine briefly, captures memory and disk, and resumes it.
 	CaptureLive(ctx context.Context, sandboxID string) (LiveImage, error)

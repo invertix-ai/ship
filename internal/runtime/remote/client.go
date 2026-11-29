@@ -484,6 +484,20 @@ func (c *Client) Prewarm(ctx context.Context, image string, size runtime.Size) {
 	}()
 }
 
+// CPUTime implements runtime.CPUSampler (ErrUnsupported when the node's driver cannot).
+func (c *Client) CPUTime(ctx context.Context, id string) (time.Duration, error) {
+	c.mu.RLock()
+	ok := c.info.CPUTime
+	c.mu.RUnlock()
+	if !ok {
+		return 0, runtime.ErrUnsupported
+	}
+	ctx, cancel := withTimeout(ctx, shortTimeout)
+	defer cancel()
+	out, err := c.call(ctx, "CPUTime", callRequest{SandboxID: id})
+	return time.Duration(out.CPUNanos), err
+}
+
 // GuestNetwork implements core.GuestNetworker.
 func (c *Client) GuestNetwork(id string) (agentapi.GuestNetwork, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), shortTimeout)
@@ -510,4 +524,5 @@ var (
 	_ runtime.Driver     = (*Client)(nil)
 	_ runtime.LiveForker = (*Client)(nil)
 	_ runtime.Prewarmer  = (*Client)(nil)
+	_ runtime.CPUSampler = (*Client)(nil)
 )

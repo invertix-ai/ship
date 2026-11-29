@@ -51,6 +51,15 @@ type Config struct {
 	RawPortMax  int      `yaml:"rawPortMax" json:"rawPortMax"`   // default 49999
 	Blocked     []string `yaml:"blocked" json:"blocked"`         // default 169.254.0.0/16 (cloud metadata)
 	MTU         int      `yaml:"mtu" json:"mtu"`                 // default 1500
+	// Abuse guard, applied to every sandbox in every mode (see docs/abuse.md).
+	// BlockedTCPPorts are outbound destination ports that are always refused. Default:
+	// SMTP (25, 465, 587, 2525) and common crypto-mining pool ports. [] turns it off.
+	BlockedTCPPorts []int `yaml:"blockedTcpPorts" json:"blockedTcpPorts"`
+	// NewConnPerSecond limits new outbound connections (TCP and UDP flows) per sandbox;
+	// above the rate (after NewConnBurst) new connections are dropped, which stops port
+	// and network scans. Default 20/s with a burst of 400. -1 turns it off.
+	NewConnPerSecond int `yaml:"newConnPerSecond" json:"newConnPerSecond"`
+	NewConnBurst     int `yaml:"newConnBurst" json:"newConnBurst"`
 	// DisableDNSProxy skips starting the DNS proxy (tests).
 	DisableDNSProxy bool `yaml:"-" json:"-"`
 }
@@ -80,6 +89,20 @@ func (c *Config) defaults() {
 	if c.MTU == 0 {
 		c.MTU = 1500
 	}
+	if c.BlockedTCPPorts == nil {
+		c.BlockedTCPPorts = DefaultBlockedTCPPorts()
+	}
+	if c.NewConnPerSecond == 0 {
+		c.NewConnPerSecond = 20
+	}
+	if c.NewConnBurst == 0 {
+		c.NewConnBurst = 400
+	}
+}
+
+// DefaultBlockedTCPPorts are SMTP (spam) and the stratum ports of common mining pools.
+func DefaultBlockedTCPPorts() []int {
+	return []int{25, 465, 587, 2525, 3333, 4444, 5555, 7777, 14433, 14444, 45560, 45700}
 }
 
 // Lease is the network identity of one sandbox. The driver persists it in the sandbox
@@ -477,13 +500,17 @@ func (m *Manager) Ruleset() string {
 }
 
 func (m *Manager) hostRules() HostRules {
-	return HostRules{Pool: m.pool.Prefix(), APIPort: m.cfg.APIPort, DNSPort: m.cfg.DNSPort, Blocked: m.blocked}
+	h := HostRules{Pool: m.pool.Prefix(), APIPort: m.cfg.APIPort, DNSPort: m.cfg.DNSPort, Blocked: m.blocked, BlockedTCPPorts: m.cfg.BlockedTCPPorts}
+	if m.cfg.NewConnPerSecond > 0 {
+		h.NewConnPerSecond, h.NewConnBurst = m.cfg.NewConnPerSecond, m.cfg.NewConnBurst
+	}
+	return h
 }
 
 func (m *Manager) snapshotLocked() []SandboxRules {
 	out := make([]SandboxRules, 0, len(m.sbs))
 	for _, s := range m.sbs {
-		r := SandboxRules{Index: s.lease.Index, TAP: s.lease.TAP, Rules: s.rules, Ports: s.lease.Ports, Dyn4: s.dyn4, Dyn6: s.dyn6}
+		r := SandboxRules{SandboxID: s.lease.SandboxID, Index: s.lease.Index, TAP: s.lease.TAP, Rules: s.rules, Ports: s.lease.Ports, Dyn4: s.dyn4, Dyn6: s.dyn6}
 		r.Guest4, _ = netip.ParseAddr(s.lease.Guest4)
 		if s.lease.IPv6 != "" {
 			r.Guest6, _ = netip.ParseAddr(s.lease.IPv6)

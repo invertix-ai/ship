@@ -38,7 +38,11 @@ type Org struct {
 	MonitoringOffAt     *time.Time `json:"monitoringOffAt,omitempty"`
 	AIProxyEnabled      bool       `json:"aiProxyEnabled"`
 	AIProxyEnabledAt    *time.Time `json:"aiProxyEnabledAt,omitempty"`
-	CreatedAt           time.Time  `json:"createdAt"`
+	// Suspended orgs cannot start sandboxes; running ones are stopped (abuse handling).
+	Suspended       bool       `json:"suspended,omitempty"`
+	SuspendedAt     *time.Time `json:"suspendedAt,omitempty"`
+	SuspendedReason string     `json:"suspendedReason,omitempty"`
+	CreatedAt       time.Time  `json:"createdAt"`
 }
 
 type Member struct {

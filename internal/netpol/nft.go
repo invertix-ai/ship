@@ -18,6 +18,10 @@ type HostRules struct {
 	DNSPort int // local port of the DNS proxy; guest DNS (any destination, port 53) is redirected here
 	// Blocked destinations for every guest, in every mode (the pool itself is always added).
 	Blocked []netip.Prefix
+	// BlockedTCPPorts are destination ports refused for every guest, in every mode.
+	BlockedTCPPorts []int
+	// NewConnPerSecond > 0 limits new outbound connections per sandbox (burst NewConnBurst).
+	NewConnPerSecond, NewConnBurst int
 }
 
 // PortMap is a DNAT from a host port to a guest port.
@@ -29,12 +33,13 @@ type PortMap struct {
 
 // SandboxRules is everything the ruleset needs for one sandbox.
 type SandboxRules struct {
-	Index  int
-	TAP    string
-	Guest4 netip.Addr
-	Guest6 netip.Addr // invalid when the sandbox has no public IPv6
-	Rules  Rules
-	Ports  []PortMap
+	SandboxID string // shown as a rule comment, so `nft list table inet ship` names sandboxes
+	Index     int
+	TAP       string
+	Guest4    netip.Addr
+	Guest6    netip.Addr // invalid when the sandbox has no public IPv6
+	Rules     Rules
+	Ports     []PortMap
 	// Addresses learned by the DNS proxy for allow-mode domains, with expiry.
 	Dyn4, Dyn6 map[netip.Addr]time.Time
 }
@@ -118,8 +123,8 @@ func Render(h HostRules, sbs []SandboxRules, now time.Time) string {
 	w("\t\ttype filter hook forward priority filter; policy accept;")
 	w("\t\tiifname \"ship*\" oifname \"ship*\" drop")
 	for _, s := range sbs {
-		w("\t\tiifname %q jump %s", s.TAP, chainOut(s.Index))
-		w("\t\toifname %q jump %s", s.TAP, chainIn(s.Index))
+		w("\t\tiifname %q jump %s%s", s.TAP, chainOut(s.Index), comment(s.SandboxID))
+		w("\t\toifname %q jump %s%s", s.TAP, chainIn(s.Index), comment(s.SandboxID))
 	}
 	w("\t}")
 
@@ -141,6 +146,14 @@ func Render(h HostRules, sbs []SandboxRules, now time.Time) string {
 		}
 		if len(blocked6) > 0 {
 			w("\t\tip6 daddr { %s } drop", strings.Join(prefixes(blocked6), ", "))
+		}
+		// Abuse guard: spam and mining ports, then a new-connection rate limit (scans).
+		if len(h.BlockedTCPPorts) > 0 {
+			w("\t\ttcp dport { %s } counter reject with tcp reset", joinInts(h.BlockedTCPPorts))
+		}
+		if h.NewConnPerSecond > 0 {
+			burst := max(h.NewConnBurst, 1)
+			w("\t\tct state new limit rate over %d/second burst %d packets counter drop", h.NewConnPerSecond, burst)
 		}
 		switch s.Rules.Mode {
 		case ModeOpen:
@@ -200,6 +213,27 @@ func writeDNAT(w func(string, ...any), sbs []SandboxRules) {
 			w("\t\tmeta nfproto ipv4 fib daddr type local %s dport %d dnat ip to %s:%d", p.Proto, p.HostPort, s.Guest4, p.GuestPort)
 		}
 	}
+}
+
+// comment renders an nft rule comment for safe ids (letters, digits, _ and -).
+func comment(id string) string {
+	if id == "" || len(id) > 64 {
+		return ""
+	}
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-') {
+			return ""
+		}
+	}
+	return fmt.Sprintf(" comment %q", id)
+}
+
+func joinInts(ns []int) string {
+	s := make([]string, 0, len(ns))
+	for _, n := range ns {
+		s = append(s, fmt.Sprint(n))
+	}
+	return strings.Join(s, ", ")
 }
 
 func prefixes(ps []netip.Prefix) []string {

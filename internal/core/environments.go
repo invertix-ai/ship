@@ -184,6 +184,9 @@ func (c *Core) UpdateEnvironment(ctx context.Context, p *Principal, ref string, 
 			if err := validateNetwork(req.Network); err != nil {
 				return nil, err
 			}
+			if err := c.checkEgress(p.Org, req.Network); err != nil {
+				return nil, err
+			}
 			n := *req.Network
 			e.Network = &n
 		}

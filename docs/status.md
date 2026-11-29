@@ -49,6 +49,13 @@ Last updated 2026-11-28.
 
 ## Verified with tests only (fakes, no real machines)
 
+* Abuse protection (2026-11-29): the nftables rules for blocked ports, the new-connection rate
+  limit and the sandbox comments load into real nftables as root (`nft -c` and the real manager
+  test, run in a privileged Ubuntu 24.04 container). Restricted egress on the free plan, the CPU
+  guard (sustained load stops, 50% load and the unlimited plan do not), suspension and set-plan
+  are tested in core with the fake driver; the CH CPU reader is tested on a synthetic
+  `/proc/<pid>/stat`. Not yet run against real traffic or a real miner on a host.
+
 * Multi-node (2026-11-29): `shipd node` and `internal/runtime/remote`, tested with fake
   drivers behind real TLS servers (`go test ./internal/runtime/remote`, with `-race`) and with
   real binaries (a `driver: none` control plane and two `shipd node` processes driven by the

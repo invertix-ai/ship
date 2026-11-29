@@ -35,6 +35,9 @@ func windowLimit(p config.Plan, name string) int {
 
 // checkStart enforces concurrency and rolling start windows for n new starts.
 func (c *Core) checkStart(ctx context.Context, org *store.Org, n int) error {
+	if org.Suspended {
+		return Forbidden("account_suspended", "this account is suspended (%s); contact %s", org.SuspendedReason, c.cfg.Legal.AbuseEmail)
+	}
 	pl := c.plan(org)
 	if pl.Concurrency > 0 {
 		active, err := c.st.CountActive(ctx, org.ID)

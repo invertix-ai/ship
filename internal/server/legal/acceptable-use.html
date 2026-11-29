@@ -1,0 +1,48 @@
+{{template "head" .}}
+<h1>Acceptable use policy</h1>
+<p class="meta">Operated by {{.Operator}}.{{if .Effective}} Effective {{.Effective}}.{{end}}</p>
+
+<p>Sandboxes are full machines with root access. That makes them useful for agents and
+development, and it makes them attractive for abuse. This policy says what you may not do with
+the service. It applies to you, your organization and any agent or automation using your account.</p>
+
+<h2>Not allowed</h2>
+<ul>
+  <li><strong>Cryptocurrency mining</strong> or other proof-of-work computing, including "testing" a miner.</li>
+  <li><strong>Spam</strong>: sending unsolicited bulk email or messages, running open mail relays, or
+      sending email directly over SMTP (port 25 and mail submission ports are blocked).</li>
+  <li><strong>Scanning and attacks</strong>: port scans, network or vulnerability scans of systems you do not
+      own or have written permission to test, brute-forcing logins, credential stuffing, exploiting
+      vulnerabilities, or denial-of-service traffic.</li>
+  <li><strong>Anonymizing other people's traffic</strong>: public proxies, VPN or Tor exit relays.</li>
+  <li><strong>Malware and fraud</strong>: hosting or spreading malware, botnet or command-and-control
+      servers, phishing pages, or sites impersonating others.</li>
+  <li><strong>Illegal content</strong>, including child sexual abuse material, content that infringes
+      intellectual property, and content that violates privacy or data protection law.</li>
+  <li><strong>Getting around limits</strong>: multiple accounts to dodge plan limits or a suspension,
+      evading network policies, the CPU guard or rate limits, or attacking the service itself.</li>
+  <li><strong>Scraping or automation that breaks other services' terms</strong> or overloads them.</li>
+</ul>
+
+<h2>Allowed with care</h2>
+<ul>
+  <li>Security testing of systems you own or are authorized to test, at a reasonable rate, with the
+      authorization available if we ask.</li>
+  <li>Heavy builds, tests and data processing. Plans with a CPU guard stop sandboxes that keep every
+      vCPU busy for a long time; ask {{.Contact}} for a plan without it if you need sustained load.</li>
+</ul>
+
+<h2>Automatic protections</h2>
+<ul>
+  <li>Outbound SMTP and common mining pool ports are blocked for every sandbox.</li>
+  <li>New outbound connections are rate limited per sandbox, which stops scans.</li>
+  <li>On restricted plans, sandboxes reach only an allow list of code hosts, package registries and
+      AI APIs, plus domains you add.</li>
+  <li>On plans with a CPU guard, a sandbox whose CPUs stay fully busy for the whole guard window is stopped.</li>
+</ul>
+
+<h2>Enforcement</h2>
+<p>We may stop sandboxes, suspend accounts and remove content that breaks this policy, and report
+illegal activity to the authorities. We act on abuse reports from third parties (see
+<a href="/abuse">report abuse</a>). If you think we got it wrong, write to {{.Contact}}.</p>
+{{template "foot" .}}
