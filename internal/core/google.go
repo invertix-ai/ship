@@ -64,11 +64,43 @@ func (c *Core) GoogleSignIn(ctx context.Context, id GoogleIdentity) (*store.User
 	case "suspended":
 		return nil, "", Forbidden("account_suspended", "account is suspended")
 	}
+	c.applyDomainPlan(ctx, u, id)
 	tok, err := c.NewSession(ctx, u)
 	if err != nil {
 		return nil, "", err
 	}
 	return u, tok, nil
+}
+
+// domainPlan returns the plan of Config.EmailDomainPlans for a verified Workspace identity.
+func (c *Core) domainPlan(id GoogleIdentity) string {
+	if !id.EmailVerified || len(c.cfg.EmailDomainPlans) == 0 {
+		return ""
+	}
+	_, emailDom, _ := strings.Cut(strings.ToLower(id.Email), "@")
+	if emailDom == "" || strings.ToLower(id.HostedDomain) != emailDom {
+		return ""
+	}
+	return c.cfg.EmailDomainPlans[emailDom]
+}
+
+// applyDomainPlan moves the personal org of u to its domain plan while it is on the default
+// plan (an admin's explicit set-plan to another plan is kept).
+func (c *Core) applyDomainPlan(ctx context.Context, u *store.User, id GoogleIdentity) {
+	plan := c.domainPlan(id)
+	if plan == "" {
+		return
+	}
+	org, err := c.st.GetOrg(ctx, u.PersonalOrgID)
+	if err != nil || org.Plan == plan || org.Plan != c.cfg.Defaults.Plan {
+		return
+	}
+	org.Plan = plan
+	if err := c.st.PutOrg(ctx, org); err != nil {
+		c.log.Warn("domain plan", "user", u.Login, "err", err)
+		return
+	}
+	c.log.Info("account moved to its domain plan", "user", u.Login, "plan", plan)
 }
 
 func (c *Core) googleUser(ctx context.Context, email string) (*store.User, error) {

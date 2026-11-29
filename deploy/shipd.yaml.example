@@ -14,6 +14,8 @@ trustProxy: true
 #   clientID: "...apps.googleusercontent.com"
 #   clientSecretFile: /etc/ship/google-client-secret
 # allowedEmailDomains: [example.com]
+# Your own team needs no free-plan limits: put Workspace accounts of your domain on a plan.
+# emailDomainPlans: {example.com: unlimited}
 dataDir: /var/lib/ship
 masterKeyFile: /etc/ship/master.key
 
@@ -70,7 +72,8 @@ legal:
   # effective: 2026-12-01
 
 # The free plan restricts outbound network to an allow list and stops sandboxes that keep
-# every vCPU busy for 30 minutes (docs/abuse.md). If everyone who can sign up is trusted,
-# start them on pro instead, or move single accounts with `shipd admin set-plan <login> pro`.
+# every vCPU busy for 30 minutes (docs/abuse.md). Lift it for your own domain with
+# emailDomainPlans above, for single accounts with `shipd admin set-plan <login> pro`, or for
+# everyone by starting new accounts on another plan:
 # defaults:
 #   plan: pro

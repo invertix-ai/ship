@@ -133,7 +133,12 @@ type Config struct {
 	// domains (for example [invertix.ai]); they may create accounts without openSignup.
 	// Empty: any verified Google account may sign in, and new accounts need openSignup.
 	AllowedEmailDomains []string `yaml:"allowedEmailDomains"`
-	Admin               Admin    `yaml:"admin"`
+	// EmailDomainPlans puts Google Workspace accounts of a domain on a plan, for example
+	// {invertix.ai: unlimited} so your own team has no free-plan network or CPU limits.
+	// Applied when the account is created and at every Google sign-in while the account is
+	// on the default plan. Needs a verified Workspace identity (hd claim and email domain).
+	EmailDomainPlans map[string]string `yaml:"emailDomainPlans"`
+	Admin            Admin             `yaml:"admin"`
 	// DocsDir is served at /llms.txt and /docs/* when it exists.
 	DocsDir string `yaml:"docsDir"`
 	// RawPortRange is the host port range shipd uses for raw tcp ports ("20000-20999").
@@ -532,6 +537,20 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("config: allowedEmailDomains: %q is not a domain", c.AllowedEmailDomains[i])
 		}
 		c.AllowedEmailDomains[i] = d
+	}
+	if len(c.EmailDomainPlans) > 0 {
+		m := make(map[string]string, len(c.EmailDomainPlans))
+		for d, pl := range c.EmailDomainPlans {
+			d = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(d), "@"))
+			if d == "" || strings.ContainsAny(d, "@/ ") || !strings.Contains(d, ".") {
+				return fmt.Errorf("config: emailDomainPlans: %q is not a domain", d)
+			}
+			if _, ok := c.Plans[pl]; !ok {
+				return fmt.Errorf("config: emailDomainPlans.%s: unknown plan %q", d, pl)
+			}
+			m[d] = pl
+		}
+		c.EmailDomainPlans = m
 	}
 	if c.Google.ClientSecret == "" && c.Google.ClientSecretFile != "" {
 		b, err := os.ReadFile(c.Google.ClientSecretFile)

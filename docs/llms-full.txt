@@ -1004,9 +1004,18 @@ plans:
       maxUserDomains: 20
 ```
 
-Move a trusted account to a plan without the restriction with
-`shipd admin set-plan <login> pro`. If everyone who can sign up is trusted (for example only
-your own Google Workspace domain), set `defaults.plan: pro` instead.
+Your own team should not have these limits. Put every Google Workspace account of your domain
+on an unrestricted plan (applied at account creation and at each sign-in, while the account is on
+the default plan; it needs the Workspace `hd` claim, so a consumer account with the same address
+does not qualify):
+
+```yaml
+emailDomainPlans:
+  invertix.ai: unlimited
+```
+
+Move a single account with `shipd admin set-plan <login> pro`, or start everyone on another plan
+with `defaults.plan`.
 
 ## CPU guard (free plan)
 

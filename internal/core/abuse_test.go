@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/invertix-ai/ship/internal/config"
 	"github.com/invertix-ai/ship/internal/core"
 	"github.com/invertix-ai/ship/internal/core/coretest"
 	"github.com/invertix-ai/ship/internal/store"
@@ -237,4 +238,56 @@ func reauth(t *testing.T, e *coretest.Env, p *core.Principal) *core.Principal {
 		t.Fatal(err)
 	}
 	return np
+}
+
+func TestEmailDomainPlan(t *testing.T) {
+	e := coretest.New(t, func(c *config.Config) {
+		c.AllowedEmailDomains = []string{"invertix.ai"}
+		c.EmailDomainPlans = map[string]string{"invertix.ai": "unlimited"}
+	})
+	ctx := context.Background()
+	staff := core.GoogleIdentity{Email: "ada@invertix.ai", EmailVerified: true, HostedDomain: "invertix.ai", Name: "Ada"}
+	u, _, err := e.Core.GoogleSignIn(ctx, staff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	org, _ := e.Store.GetOrg(ctx, u.PersonalOrgID)
+	if org.Plan != "unlimited" {
+		t.Fatalf("staff plan %q", org.Plan)
+	}
+	p := reauth(t, e, &core.Principal{User: u})
+	sb, err := createAs(t, e, p, api.CreateSandboxRequest{Network: &api.NetworkPolicyRequest{Mode: "open"}})
+	if err != nil {
+		t.Fatalf("open network for staff: %v", err)
+	}
+	if st, _ := e.Store.GetSandbox(ctx, sb.ID); st.Network.Mode != "open" {
+		t.Fatalf("staff policy %+v", st.Network)
+	}
+	// An existing account on the default plan is upgraded at its next sign-in.
+	org.Plan = "free"
+	_ = e.Store.PutOrg(ctx, org)
+	if _, _, err := e.Core.GoogleSignIn(ctx, staff); err != nil {
+		t.Fatal(err)
+	}
+	if org, _ = e.Store.GetOrg(ctx, u.PersonalOrgID); org.Plan != "unlimited" {
+		t.Fatalf("not upgraded at sign-in: %q", org.Plan)
+	}
+	// An explicit admin choice other than the default plan is kept.
+	_, _ = e.Core.SetOrgPlan(ctx, org.ID, "pro")
+	_, _, _ = e.Core.GoogleSignIn(ctx, staff)
+	if org, _ = e.Store.GetOrg(ctx, u.PersonalOrgID); org.Plan != "pro" {
+		t.Fatalf("admin plan overwritten: %q", org.Plan)
+	}
+	// Without the Workspace claim (a consumer account with that address) no plan applies.
+	e2 := coretest.New(t, func(c *config.Config) {
+		c.OpenSignup = true
+		c.EmailDomainPlans = map[string]string{"invertix.ai": "unlimited"}
+	})
+	u2, _, err := e2.Core.GoogleSignIn(ctx, core.GoogleIdentity{Email: "eve@invertix.ai", EmailVerified: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o, _ := e2.Store.GetOrg(ctx, u2.PersonalOrgID); o.Plan != "free" {
+		t.Fatalf("plan without hd claim: %q", o.Plan)
+	}
 }
