@@ -653,7 +653,7 @@
     var lastSeq = 0;
 
     function addEvent(ev) {
-      if (ev.type === 'heartbeat') { statusEl.textContent = 'live, heartbeat ' + new Date().toLocaleTimeString(); return; }
+      if (ev.type === 'heartbeat') { statusEl.textContent = statusEl.getAttribute('data-short') ? 'live' : 'live, heartbeat ' + new Date().toLocaleTimeString(); return; }
       if (typeof ev.seq === 'number') { if (ev.seq <= lastSeq) return; lastSeq = ev.seq; }
       if (onEvent) { try { onEvent(ev); } catch (e) { /* a listener bug must not stop the stream */ } }
       var stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 8;
@@ -1902,7 +1902,120 @@
       'Run a command:  curl -s ' + base + '/api/v1/sandboxes/<id>/commands -H "Authorization: Bearer $SHIP_API_KEY" \\\n' +
       '  -H "Content-Type: application/json" -d \'{"command":"uname -a"}\'\n' +
       'Or install the ship CLI (export SHIP_API_URL=' + base + ') and use `ship new`, `ship exec <id> -- <cmd>`, `ship fork <id>`.\n' +
+      'Desktop: I watch the sandbox desktop live. Start GUI apps detached on it, for example\n' +
+      '  DISPLAY=:1 setsid -f google-chrome --no-first-run https://example.com   (also xfce4-terminal)\n' +
       'Delete one when done:  curl -s -X DELETE ' + base + '/api/v1/sandboxes/<id> -H "Authorization: Bearer $SHIP_API_KEY" -H "X-Ship-Confirm-Delete: <id>"';
+  }
+
+  // activityPanel shows what happens in one sandbox, live: commands run through the API
+  // (by an agent with a key, or by you) with their output while they run, and lifecycle events.
+  function activityPanel(ctx) {
+    var list = h('div', { class: 'act-list' });
+    var statusEl = h('span', { class: 'muted', 'data-short': '1' });
+    var empty = h('p', { class: 'muted act-empty' }, 'Commands your agent runs in this sandbox show up here, with their output, as they happen.');
+    var el = h('aside', { class: 'activity' }, h('div', { class: 'act-head' }, h('strong', null, 'Activity'), statusEl), list);
+    var sink = h('div');
+    var stop = null, sid = null, pending = [], timer = null, busy = false;
+
+    function stick() { list.scrollTop = list.scrollHeight; }
+    function time(ts) { return ts ? new Date(ts).toLocaleTimeString() : ''; }
+    function entry(d, ts) {
+      if (empty.parentNode) empty.parentNode.removeChild(empty);
+      var st = h('span', { class: 'act-st running' }, 'running');
+      var out = h('pre', { class: 'act-out', hidden: true });
+      var e = { cmd: d.command || '', id: d.commandId || '', off: { stdout: 0, stderr: 0 }, out: out, st: st, misses: 0, text: '' };
+      e.el = h('div', { class: 'act' },
+        h('div', { class: 'act-meta' }, h('span', null, d.by || ''), h('span', { class: 't' }, time(ts)), st),
+        h('div', { class: 'act-cmd' }, '$ ' + e.cmd), out);
+      list.appendChild(e.el);
+      stick();
+      return e;
+    }
+    function write(e, text, isErr) {
+      if (!text) return;
+      e.out.hidden = false;
+      var atEnd = e.out.scrollTop + e.out.clientHeight >= e.out.scrollHeight - 8;
+      e.out.appendChild(isErr ? h('span', { class: 'err-text' }, text) : document.createTextNode(text));
+      if (atEnd) e.out.scrollTop = e.out.scrollHeight;
+      stick();
+    }
+    function finish(e, d) {
+      if (!e.off.stdout && !e.off.stderr) { write(e, d.stdoutTail || '', false); write(e, d.stderrTail || '', true); }
+      var code = d.exitCode;
+      var ok = code === 0 && !d.timedOut;
+      e.st.className = 'act-st ' + (ok ? 'ok' : 'err');
+      e.st.textContent = d.timedOut ? 'timed out' : code == null ? 'done' : 'exit ' + code + (d.durationMs != null ? ' · ' + (d.durationMs / 1000).toFixed(2) + ' s' : '');
+    }
+    function line(text, ts) {
+      if (empty.parentNode) empty.parentNode.removeChild(empty);
+      list.appendChild(h('div', { class: 'act-line muted' }, h('span', { class: 't' }, time(ts)), ' ', text));
+      stick();
+    }
+    function onEvent(ev) {
+      var d = ev.data || {};
+      if (ev.type === 'command.started') { pending.push(entry(d, ev.timestamp)); poll(); return; }
+      if (ev.type === 'command.finished') {
+        var i = -1;
+        for (var k = 0; k < pending.length; k++) {
+          if (pending[k].cmd === d.command && (!pending[k].id || !d.commandId || pending[k].id === d.commandId)) { i = k; break; }
+        }
+        var e = i >= 0 ? pending.splice(i, 1)[0] : entry(d, ev.timestamp);
+        if (e.id || d.commandId) { e.id = e.id || d.commandId; fetchLogs(e).then(function () { finish(e, d); }); } else finish(e, d);
+        return;
+      }
+      var names = { 'sandbox.ready': 'sandbox ready', 'sandbox.archived': 'stopped', 'sandbox.resumed': 'resumed', 'sandbox.forked': 'forked', 'sandbox.error': 'error' };
+      if (names[ev.type]) line(names[ev.type], ev.timestamp);
+    }
+    function fetchLogs(e) {
+      var base = '/sandboxes/' + enc(sid) + '/command-history/' + enc(e.id) + '/logs';
+      return Promise.all(['stdout', 'stderr'].map(function (stream) {
+        return api('GET', base + qs({ stream: stream, offset: e.off[stream], limit: 65536 })).then(function (l) {
+          if (l.data) write(e, l.data, stream === 'stderr');
+          if (typeof l.nextOffset === 'number') e.off[stream] = l.nextOffset;
+        }).catch(function () { /* not there yet */ });
+      }));
+    }
+    function tick() {
+      if (busy) return;
+      if (!pending.length || !sid) { clearInterval(timer); timer = null; return; }
+      busy = true;
+      api('GET', '/sandboxes/' + enc(sid) + '/command-history' + qs({ limit: 20 })).then(function (r) {
+        var recs = r.commands || [];
+        var work = [];
+        pending.slice().forEach(function (e) {
+          var rec = null;
+          for (var k = 0; k < recs.length; k++) {
+            var x = recs[k];
+            if (e.id ? x.commandId === e.id : (x.command === e.cmd && x.status === 'running' && !pending.some(function (o) { return o.id === x.commandId; }))) { rec = x; break; }
+          }
+          if (!rec) { if (++e.misses > 15) { pending.splice(pending.indexOf(e), 1); finish(e, {}); } return; }
+          e.id = rec.commandId;
+          work.push(fetchLogs(e).then(function () {
+            if (rec.status !== 'running' && pending.indexOf(e) >= 0 && rec.mode === 'detached') {
+              pending.splice(pending.indexOf(e), 1);
+              finish(e, { exitCode: rec.exitCode });
+            }
+          }));
+        });
+        return Promise.all(work);
+      }).catch(function () { /* retry next tick */ }).then(function () { busy = false; });
+    }
+    function poll() { if (!timer) timer = setInterval(tick, 700); }
+    function detach() {
+      if (stop) stop();
+      stop = null;
+      clearInterval(timer); timer = null; pending = [];
+    }
+    function attach(id) {
+      detach();
+      sid = id;
+      replace(list, empty);
+      stop = followEvents('/sandboxes/' + enc(id) + '/events' + qs({ follow: 1 }), ctx, sink, statusEl, function (ev) {
+        while (sink.childNodes.length > 50) sink.removeChild(sink.firstChild);
+        onEvent(ev);
+      });
+    }
+    return { el: el, attach: attach, detach: detach };
   }
 
   function viewPlay(root, ctx) {
@@ -1917,6 +2030,9 @@
     var createBtn = h('button', { class: 'primary big', type: 'button', onclick: create }, 'Create sandbox');
     var chips = h('div', { class: 'chips' });
     var viewer = h('div');
+    var act = activityPanel(ctx);
+    var known = null, mine = {};
+    var follow = h('input', { type: 'checkbox', checked: true });
 
     function cur() { return sandboxes.filter(function (s) { return s.id === current; })[0] || null; }
 
@@ -1924,13 +2040,22 @@
       return api('GET', '/sandboxes').then(function (r) {
         if (!ctx.alive()) return;
         sandboxes = (r.sandboxes || []).filter(function (s) { return !s.deleted && s.state !== 'deleted'; });
-        if (current && !cur()) { current = null; closeSession(); }
+        if (known && follow.checked) {
+          // A sandbox that appeared without this page creating it: most likely your agent's.
+          var fresh = sandboxes.filter(function (s) { return !known[s.id] && !mine[s.id]; });
+          if (fresh.length) select(fresh[0].id);
+        }
+        known = {};
+        sandboxes.forEach(function (s) { known[s.id] = true; });
+        if (current && !cur()) { current = null; closeSession(); act.detach(); }
         if (!current) {
           var live = sandboxes.filter(function (s) { return isLive(s.state); })[0];
           if (live) select(live.id); else drawViewer();
         }
         drawChips();
         drawHead();
+        var c = cur();
+        if (c && isLive(c.state) !== shownLive) show(); // became ready, or stopped elsewhere
       }).catch(function (e) { if (ctx.alive() && e.status !== 401) status.textContent = errMsg(e); });
     }
 
@@ -1948,6 +2073,7 @@
       status.textContent = 'Creating...';
       api('POST', '/sandboxes?wait=1', {}).then(function (r) {
         var s = r.sandbox || r;
+        mine[s.id] = true;
         status.textContent = 'Ready in ' + ((Date.now() - t0) / 1000).toFixed(2) + ' s';
         sandboxes.unshift(s);
         select(s.id);
@@ -1970,7 +2096,7 @@
     var body = h('div', { class: 'viewer-body' });
 
     function tabBtn(name, label) {
-      return h('button', { type: 'button', class: mode === name ? 'on' : '', onclick: function () { if (mode !== name) { mode = name; drawHead(); show(); } } }, label);
+      return h('button', { type: 'button', class: mode === name ? 'on' : '', onclick: function () { if (mode !== name) { mode = name; drawHead(true); show(); } } }, label);
     }
 
     function lifecycle(what) {
@@ -1985,9 +2111,13 @@
       }).catch(function (e) { status.textContent = errMsg(e); });
     }
 
-    function drawHead() {
+    var headKey = '';
+    function drawHead(force) {
       var s = cur();
       if (!s) return;
+      var key = s.id + '|' + s.state + '|' + (s.name || '');
+      if (!force && key === headKey && head.firstChild) return; // unchanged: keep buttons stable under the pointer
+      headKey = key;
       var live = isLive(s.state);
       var del = h('button', { type: 'button', class: 'small danger', onclick: function () {
         if (del.textContent !== 'Sure?') { del.textContent = 'Sure?'; setTimeout(function () { del.textContent = 'Delete'; }, 3000); return; }
@@ -1998,18 +2128,42 @@
         h('div', { class: 'tabs' }, tabBtn('desktop', 'Desktop'), tabBtn('terminal', 'Terminal')),
         live ? h('button', { type: 'button', class: 'small', onclick: function () { lifecycle('stop'); } }, 'Stop')
           : s.state === 'archived' ? h('button', { type: 'button', class: 'small', onclick: function () { lifecycle('resume'); } }, 'Resume') : null,
+        live ? shareBtn(s.id) : null,
         link('/logs/' + enc(s.id), 'Logs', 'btn small'),
         del);
+    }
+
+    // Share: a view-only link to the live desktop that anyone with the link can watch.
+    function shareBtn(id) {
+      var b = h('button', { type: 'button', class: 'small', title: 'Copy a view-only link to the live desktop' }, 'Share stream');
+      b.addEventListener('click', function () {
+        action(b, function () {
+          return api('POST', '/sandboxes/' + enc(id) + '/desktop', { viewOnly: true, publicAccess: true }).then(function (r) {
+            var u = safeURL(r.desktopUrl);
+            if (!u) { toast(r.message || 'The desktop is still starting, try again in a few seconds.', true); return; }
+            if (navigator.clipboard) navigator.clipboard.writeText(u).then(function () { toast('View-only link copied. Anyone with it can watch.'); });
+            status.replaceChildren ? status.replaceChildren('Watch link: ', extLink(u, u.length > 60 ? u.slice(0, 60) + '...' : u)) : (status.textContent = u);
+          });
+        });
+      });
+      return b;
     }
 
     function msg(text) { replace(body, h('div', { class: 'msg' }, text)); }
 
     var desktopTry = 0;
+    var shownLive = false; // whether the viewer shows a live machine (else a waiting message)
     function show() {
       closeSession();
       var s = cur();
       if (!s) return;
-      if (!isLive(s.state)) { msg(s.state === 'archived' ? 'Stopped. Resume it to use it.' : 'Sandbox is ' + s.state + '...'); return; }
+      shownLive = isLive(s.state);
+      if (!isLive(s.state)) {
+        msg(s.state === 'archived' ? 'Stopped. Resume it to use it.'
+          : s.state === 'error' ? 'Could not start: ' + (s.error || 'unknown error') + (/capacity/.test(s.error || '') ? '. The server is full: stop or delete a sandbox, then create a new one.' : '')
+          : 'Starting...');
+        return;
+      }
       var id = s.id;
       if (mode === 'terminal') {
         var wrap = h('div', { class: 'term-wrap' });
@@ -2023,7 +2177,7 @@
         api('POST', '/sandboxes/' + enc(id) + '/desktop', {}).then(function (r) {
           if (!ctx.alive() || current !== id || mode !== 'desktop') return;
           var u = safeURL(r.desktopUrl);
-          if (!u || (r.provisioning && desktopTry < 3)) {
+          if (!u || (r.provisioning && desktopTry < 30)) {
             if (++desktopTry > 30) { msg(r.message || 'The desktop did not start. Use the terminal.'); return; }
             setTimeout(attempt, 2000);
             return;
@@ -2035,9 +2189,10 @@
 
     function drawViewer() {
       var s = cur();
-      if (!s) { replace(viewer, null); return; }
-      drawHead();
-      replace(viewer, h('div', { class: 'viewer' }, head, body));
+      if (!s) { replace(viewer, null); act.detach(); return; }
+      drawHead(true);
+      replace(viewer, h('div', { class: 'viewer' }, head, h('div', { class: 'viewer-split' }, body, act.el)));
+      act.attach(s.id);
       show();
     }
 
@@ -2077,7 +2232,7 @@
     loadKeys();
 
     replace(root,
-      h('div', { class: 'play-top' }, createBtn, status),
+      h('div', { class: 'play-top' }, createBtn, h('label', { class: 'check muted', title: 'Switch to sandboxes your agent creates' }, follow, 'Follow my agent'), status),
       chips,
       viewer,
       h('section', { class: 'agent' },
@@ -2088,8 +2243,8 @@
         keysBox));
 
     load();
-    var timer = setInterval(function () { if (!document.hidden) load(); }, 5000);
-    cleanups.push(function () { clearInterval(timer); closeSession(); });
+    var timer = setInterval(function () { if (!document.hidden) load(); }, 2000);
+    cleanups.push(function () { clearInterval(timer); closeSession(); act.detach(); });
     return function () { cleanups.forEach(function (f) { try { f(); } catch (e) { /* ignore */ } }); };
   }
 

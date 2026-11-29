@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/invertix-ai/ship/internal/agentclient"
 	"github.com/invertix-ai/ship/internal/core"
@@ -76,6 +77,7 @@ func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request, p *core.P
 	if err != nil {
 		return err
 	}
+	t0 := time.Now()
 	switch {
 	case req.Detached:
 		d, err := cl.ExecDetached(r.Context(), req)
@@ -84,8 +86,10 @@ func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request, p *core.P
 		}
 		d.Envelope = env("command.started")
 		s.c.RecordDetached(r.Context(), sb.ID, d)
+		s.c.CommandStarted(r.Context(), p, sb.ID, req, "detached", d.CommandID)
 		writeJSON(w, 200, d)
 	case req.Stream:
+		s.c.CommandStarted(r.Context(), p, sb.ID, req, "stream", "")
 		b, _ := json.Marshal(req)
 		resp, err := cl.Raw(r.Context(), http.MethodPost, "/v1/exec", bytes.NewReader(b), "application/json")
 		if err != nil {
@@ -135,14 +139,18 @@ func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request, p *core.P
 				res.StartedAt, res.FinishedAt, res.Cwd = h.Command.StartedAt, h.Command.FinishedAt, h.Command.Cwd
 			}
 			s.c.RecordResult(r.Context(), sb.ID, "stream", req, res)
+			s.c.CommandFinished(r.Context(), p, sb.ID, req, res, time.Since(t0))
 		}
 	default:
+		s.c.CommandStarted(r.Context(), p, sb.ID, req, "sync", "")
 		res, err := cl.Exec(r.Context(), req)
 		if err != nil {
+			s.c.CommandFinished(r.Context(), p, sb.ID, req, &api.CommandResult{Stderr: err.Error()}, time.Since(t0))
 			return core.AgentError(err)
 		}
 		res.Envelope = env("command.result")
 		s.c.RecordResult(r.Context(), sb.ID, "sync", req, res)
+		s.c.CommandFinished(r.Context(), p, sb.ID, req, res, time.Since(t0))
 		writeJSON(w, 200, res)
 	}
 	return nil

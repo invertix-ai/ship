@@ -256,3 +256,18 @@ details.fold.muted pre { color: var(--muted); }
 .keys { margin-top: 20px; }
 .keys .k { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
 .keys .k .n { flex: 1; }
+.viewer-split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
+@media (max-width: 1000px) { .viewer-split { grid-template-columns: 1fr; } .activity { border-left: 0; border-top: 1px solid var(--border); height: 360px; } }
+.activity { border-left: 1px solid var(--border); height: 62vh; min-height: 360px; display: flex; flex-direction: column; min-width: 0; }
+.act-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.act-list { flex: 1; overflow: auto; padding: 6px 14px 14px; }
+.act-empty { font-size: 13px; }
+.act { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.act-meta { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+.act-st { margin-left: auto; font-family: var(--mono); }
+.act-st.running { color: var(--warn); }
+.act-st.ok { color: var(--ok); }
+.act-st.err { color: var(--err); }
+.act-cmd { font-family: var(--mono); font-size: 13px; margin-top: 4px; white-space: pre-wrap; word-break: break-all; }
+.act-out { margin: 6px 0 0; padding: 8px; background: var(--panel-2); border-radius: 6px; max-height: 220px; overflow: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+.act-line { font-size: 12px; padding: 6px 0; }

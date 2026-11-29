@@ -287,3 +287,49 @@ func ownCommands(sb *store.Sandbox, recs []api.CommandRecord) []api.CommandRecor
 	}
 	return out
 }
+
+// CommandStarted and CommandFinished put commands run through the API on the sandbox's
+// event stream, so a watcher (the dashboard playground) sees what an agent does live.
+func (c *Core) CommandStarted(ctx context.Context, p *Principal, sandboxID string, req api.CommandRequest, mode, commandID string) {
+	data := map[string]any{"command": req.Command, "mode": mode, "by": principalName(p)}
+	if commandID != "" {
+		data["commandId"] = commandID
+	}
+	if _, err := c.Emit(context.WithoutCancel(ctx), sandboxID, api.Event{Type: "command.started", Data: data}); err != nil {
+		c.log.Warn("emit command.started", "sandbox", sandboxID, "err", err)
+	}
+}
+
+func (c *Core) CommandFinished(ctx context.Context, p *Principal, sandboxID string, req api.CommandRequest, r *api.CommandResult, took time.Duration) {
+	data := map[string]any{"command": req.Command, "commandId": r.CommandID, "by": principalName(p),
+		"exitCode": r.ExitCode, "timedOut": r.TimedOut, "durationMs": took.Milliseconds(),
+		"stdoutTail": tail(r.Stdout, 4096), "stderrTail": tail(r.Stderr, 4096)}
+	if _, err := c.Emit(context.WithoutCancel(ctx), sandboxID, api.Event{Type: "command.finished", Data: data}); err != nil {
+		c.log.Warn("emit command.finished", "sandbox", sandboxID, "err", err)
+	}
+}
+
+func principalName(p *Principal) string {
+	if p == nil {
+		return ""
+	}
+	if p.Key != nil {
+		if p.Key.Name != "" {
+			return p.Key.Name
+		}
+		return "api key"
+	}
+	return "you"
+}
+
+// tail returns the last n bytes of s, cut at a rune boundary.
+func tail(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[len(s)-n:]
+	for len(s) > 0 && !utf8.RuneStart(s[0]) {
+		s = s[1:]
+	}
+	return s
+}
