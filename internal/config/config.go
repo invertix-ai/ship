@@ -95,6 +95,50 @@ type Config struct {
 	TrustProxy bool `yaml:"trustProxy"`
 	// CI configures Ship CI (GitHub Actions runners on sandboxes).
 	CI CI `yaml:"ci"`
+	// Nodes are remote hosts running `shipd node` that this control plane schedules
+	// sandboxes on, next to the local driver (or instead of it with driver: none).
+	Nodes []NodeRef `yaml:"nodes"`
+	// Placement picks a node for a new sandbox: "spread" (most free memory first, best
+	// for latency) or "pack" (fullest node that still fits first, so idle hosts empty out
+	// and can be removed; best for cost). Default spread.
+	Placement string `yaml:"placement"`
+	// Node configures `shipd node` (only read on node hosts).
+	Node NodeServer `yaml:"node"`
+}
+
+// NodeRef is a remote node as seen from the control plane. `shipd node info` on the node
+// prints this block.
+type NodeRef struct {
+	Name string `yaml:"name"`
+	URL  string `yaml:"url"` // https://host:7070
+	// Token (or TokenFile) is the node token (<node dataDir>/node.token).
+	Token     string `yaml:"token"`
+	TokenFile string `yaml:"tokenFile"`
+	// Fingerprint pins the node certificate ("sha256:<hex>"). Empty: verify the
+	// certificate with the system roots instead.
+	Fingerprint string `yaml:"fingerprint"`
+	// Insecure allows http:// for nodes on a private encrypted network (WireGuard).
+	Insecure bool `yaml:"insecure"`
+}
+
+// NodeServer configures a node host (`shipd node`).
+type NodeServer struct {
+	// Name the node reports (default: hostname).
+	Name string `yaml:"name"`
+	// Listen is where the control plane reaches the node (default ":7070").
+	Listen string `yaml:"listen"`
+	// TokenFile holds the node token, created on first start (default <dataDir>/node.token).
+	TokenFile string `yaml:"tokenFile"`
+	// CertFile and KeyFile hold the TLS certificate; a self-signed one is created on first
+	// start (default <dataDir>/node.crt and node.key).
+	CertFile string `yaml:"certFile"`
+	KeyFile  string `yaml:"keyFile"`
+	// ControlPlaneURL is the Ship API that sandboxes on this node talk to through
+	// ship.internal (usually the control plane's publicURL). Empty: no guest proxy.
+	ControlPlaneURL string `yaml:"controlPlaneURL"`
+	// GuestListen is where the guest proxy listens; it must match the driver's apiPort
+	// (default ":8080").
+	GuestListen string `yaml:"guestListen"`
 }
 
 // Google is the OAuth client of "Sign in with Google". Its redirect URI is
@@ -323,11 +367,57 @@ func (c *Config) ApplyDefaults() {
 	if c.RawPortRange == "" {
 		c.RawPortRange = "20000-20999"
 	}
+	if c.Placement == "" {
+		c.Placement = "spread"
+	}
+	n := &c.Node
+	if n.Listen == "" {
+		n.Listen = ":7070"
+	}
+	if n.TokenFile == "" {
+		n.TokenFile = filepath.Join(c.DataDir, "node.token")
+	}
+	if n.CertFile == "" {
+		n.CertFile = filepath.Join(c.DataDir, "node.crt")
+	}
+	if n.KeyFile == "" {
+		n.KeyFile = filepath.Join(c.DataDir, "node.key")
+	}
+	if n.GuestListen == "" {
+		n.GuestListen = ":8080"
+	}
 }
 
 func (c *Config) Validate() error {
-	if c.Driver != "docker" && c.Driver != "cloudhypervisor" && c.Driver != "fake" {
-		return fmt.Errorf("config: unknown driver %q (docker | cloudhypervisor)", c.Driver)
+	if c.Driver != "docker" && c.Driver != "cloudhypervisor" && c.Driver != "fake" && c.Driver != "none" {
+		return fmt.Errorf("config: unknown driver %q (docker | cloudhypervisor | none)", c.Driver)
+	}
+	if c.Placement != "spread" && c.Placement != "pack" {
+		return fmt.Errorf("config: placement %q: want spread or pack", c.Placement)
+	}
+	names := map[string]bool{}
+	for i := range c.Nodes {
+		n := &c.Nodes[i]
+		if n.Name == "" || n.URL == "" {
+			return fmt.Errorf("config: nodes[%d]: name and url are required", i)
+		}
+		if names[n.Name] {
+			return fmt.Errorf("config: nodes: duplicate name %q", n.Name)
+		}
+		names[n.Name] = true
+		if n.Token == "" && n.TokenFile != "" {
+			b, err := os.ReadFile(n.TokenFile)
+			if err != nil {
+				return fmt.Errorf("config: nodes[%s].tokenFile: %w", n.Name, err)
+			}
+			n.Token = strings.TrimSpace(string(b))
+		}
+		if n.Token == "" {
+			return fmt.Errorf("config: nodes[%s]: token or tokenFile is required", n.Name)
+		}
+	}
+	if c.Driver == "none" && len(c.Nodes) == 0 {
+		return fmt.Errorf("config: driver none runs no sandboxes locally, so at least one entry in nodes is required")
 	}
 	if _, ok := c.Sizes[c.Defaults.Type]; !ok {
 		return fmt.Errorf("config: default type %q is not in sizes", c.Defaults.Type)

@@ -54,6 +54,18 @@ curl -fsSL https://raw.githubusercontent.com/invertix-ai/ship/main/deploy/instal
   --domain ship.example.com --zfs-device /dev/nvme1n1 --build-image
 ```
 
+## Scale out: more hosts
+
+When one server is full, add hosts as nodes. Each runs `shipd node`; the control plane lists
+them under `nodes:` and places sandboxes across them (`placement: spread` or `pack`). Clients
+do not change. See [docs/multi-node.md](docs/multi-node.md):
+
+```bash
+# on the new host
+systemctl enable --now shipd-node
+shipd node info --config /etc/ship/shipd-node.yaml --host 203.0.113.20   # paste into the control plane's nodes:
+```
+
 ## Use it from an agent
 
 Paste [docs/agent-prompt.md](docs/agent-prompt.md) into your coding agent, or:

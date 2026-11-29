@@ -1,0 +1,20 @@
+[Unit]
+Description=Ship sandbox node (serves this host's VMs to a Ship control plane)
+Documentation=https://github.com/invertix-ai/ship/blob/main/docs/multi-node.md
+After=network-online.target zfs.target nftables.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/shipd node --config /etc/ship/shipd-node.yaml
+Restart=always
+RestartSec=2
+# Cloud Hypervisor processes are children of shipd. KillMode=process keeps the VMs running
+# when the node restarts or upgrades; the driver rediscovers them from /var/lib/ship/vms.
+KillMode=process
+LimitNOFILE=1048576
+LimitMEMLOCK=infinity
+TasksMax=infinity
+
+[Install]
+WantedBy=multi-user.target

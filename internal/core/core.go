@@ -83,6 +83,7 @@ func New(o Options) (*Core, error) {
 		limiter: newRateLimiter(600, time.Minute),
 		stopCh:  make(chan struct{}), ctx: ctx, cancel: cancel,
 	}
+	c.sched.SetPlacement(o.Config.Placement)
 	lo, hi, _ := o.Config.RawPorts()
 	c.rawPort = newRawPorts(c, lo, hi)
 	return c, nil

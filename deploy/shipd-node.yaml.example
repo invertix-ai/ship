@@ -1,0 +1,36 @@
+# /etc/ship/shipd-node.yaml for a sandbox node (`shipd node`, see docs/multi-node.md).
+# The driver block is the same as on a single server (deploy/shipd.yaml.example).
+dataDir: /var/lib/ship
+
+node:
+  name: fsn1-node2                       # how the control plane and the API name this node
+  listen: "0.0.0.0:7070"                 # open to the control plane's IP only
+  controlPlaneURL: "https://api.@DOMAIN@" # where sandboxes on this node reach the Ship API
+  guestListen: "0.0.0.0:8080"            # must match driverOptions.network.apiPort
+  # tokenFile: /var/lib/ship/node.token  # created on first start
+  # certFile: /var/lib/ship/node.crt     # self-signed, created on first start
+  # keyFile: /var/lib/ship/node.key
+
+driver: cloudhypervisor
+driverOptions:
+  binary: /opt/ship/bin/cloud-hypervisor
+  firmware: @FIRMWARE@
+  stateDir: /var/lib/ship/vms
+  storage: zfs
+  zfsDataset: @POOL@/ship
+  defaultImage: ubuntu-24.04
+  liveDir: /var/lib/ship/live
+  nested: auto
+  reserveMemoryMB: 4096
+  reserveVCPU: 2
+  cpuOvercommit: 2
+  memoryOvercommit: 1.0
+  publicHost: 203.0.113.20               # this node's public IP (direct SSH, raw ports)
+  network:
+    pool: 10.88.0.0/16
+    uplink: @UPLINK@
+    apiPort: 8080
+    dnsPort: 10053
+    sshPortBase: 22000
+    rawPortMin: 40000
+    rawPortMax: 49999

@@ -15,6 +15,7 @@ switch by changing the base URL.
 | - | - | - |
 | `shipd` | the host (bare metal or a dev laptop) | control plane: REST API, auth, scheduler, lifecycle, snapshots, edge proxy for public URLs and desktop, SSH tunnel, integrated agents, AI proxy, webhooks, OTel, dashboard. Also the node runtime (drives VMs or containers). |
 | `ship` | your laptop, CI, or an agent | CLI that mirrors the API. `ship mcp` is a stdio MCP server. |
+| `shipd node` | each extra sandbox host | serves that host's driver to the control plane over HTTPS (internal/runtime/remote), and forwards its sandboxes' ship.internal calls to the control plane. See docs/multi-node.md. |
 | `ship-agent` | inside every sandbox | guest agent: exec, PTY, files, processes, command history, port forwarding, desktop and computer-use helpers. |
 
 ## Layout
@@ -30,7 +31,8 @@ internal/core    domain services (sandboxes, snapshots, envs, keys, orgs, limits
 internal/agents  integrated coding-agent harnesses (prompt, steer, interrupt, events)
 internal/aiproxy AI credentials proxy (real keys never enter a sandbox)
 internal/edge    public URL reverse proxy, desktop, raw TCP ports, SSH tunnel
-internal/runtime Driver interface; runtime/docker (dev, macOS) and runtime/cloudhypervisor (prod)
+internal/runtime Driver interface; runtime/docker (dev, macOS) and runtime/cloudhypervisor (prod);
+                 runtime/remote (a driver on another host, served by `shipd node`)
 internal/storage zfs and reflink disk backends for cloudhypervisor
 internal/netpol  nftables + DNS allow-list proxy for cloudhypervisor
 internal/agentclient  Go client for the guest agent
@@ -75,6 +77,17 @@ goes through the guest agent. Drivers only provide a way to dial the agent
   optional public IPv6 from the host /64. Nested virtualization is passed through.
 * **docker** (development, CI, macOS). One privileged systemd container per sandbox from the
   `ship-sandbox` image. Snapshot = `docker commit`. Network policy is best effort.
+
+## Nodes and placement
+
+`core.Scheduler` holds one `Node` per host: the local driver (unless `driver: none`) and a
+`remote.Client` for each entry in `nodes:`. `remote.Client` implements `runtime.Driver` by
+calling `shipd node` over HTTPS (TLS 1.3, pinned self-signed certificate, bearer node
+token); `DialAgent` is an HTTP Upgrade tunnel through the node to the guest agent, so the
+edge proxy, exec, files and PTY work unchanged. Each sandbox records its node; resume,
+recover, forks and saved snapshots stay on the node that holds the disk. Placement is
+`spread` (most free memory) or `pack` (fullest node that fits). Node capacity comes from a
+5 s heartbeat; a dead node fails capacity checks at once and is skipped.
 
 ## Lifecycle
 

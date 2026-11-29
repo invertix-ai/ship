@@ -27,6 +27,7 @@ func (n *LocalNode) Driver() runtime.Driver { return n.D }
 // Scheduler places sandboxes on nodes and tracks reservations of boots in flight.
 type Scheduler struct {
 	mu       sync.Mutex
+	pack     bool // fullest fitting node first (see config.Placement)
 	nodes    []Node
 	reserved map[string]runtime.Size // sandboxID -> size while starting
 	placed   map[string]string       // sandboxID -> node reserved for
@@ -34,6 +35,13 @@ type Scheduler struct {
 
 func NewScheduler(nodes []Node) *Scheduler {
 	return &Scheduler{nodes: nodes, reserved: map[string]runtime.Size{}, placed: map[string]string{}}
+}
+
+// SetPlacement selects "pack" (fullest fitting node first) or "spread" (default).
+func (s *Scheduler) SetPlacement(p string) {
+	s.mu.Lock()
+	s.pack = p == "pack"
+	s.mu.Unlock()
 }
 
 func (s *Scheduler) Nodes() []Node {
@@ -82,6 +90,17 @@ func (s *Scheduler) free(ctx context.Context, n Node) (runtime.Capacity, error) 
 	return c, nil
 }
 
+// reservedOn counts boots in flight on a node (caller holds s.mu).
+func (s *Scheduler) reservedOn(node string) int {
+	n := 0
+	for _, p := range s.placed {
+		if p == node {
+			n++
+		}
+	}
+	return n
+}
+
 func fits(c runtime.Capacity, sz runtime.Size) bool {
 	// A driver reporting zero totals has no fixed limit (e.g. docker without limits).
 	if c.TotalMemoryMB == 0 && c.TotalVCPU == 0 {
@@ -99,8 +118,9 @@ func (s *Scheduler) Place(ctx context.Context, sandboxID string, sz runtime.Size
 		return nil, runtime.ErrNoCapacity
 	}
 	type cand struct {
-		n    Node
-		free int
+		n        Node
+		free     int
+		machines int
 	}
 	var cands []cand
 	for _, n := range s.nodes {
@@ -112,7 +132,7 @@ func (s *Scheduler) Place(ctx context.Context, sandboxID string, sz runtime.Size
 			s.reserved[sandboxID], s.placed[sandboxID] = sz, n.Name()
 			return n, nil
 		}
-		cands = append(cands, cand{n, c.FreeMemoryMB})
+		cands = append(cands, cand{n, c.FreeMemoryMB, c.Machines + s.reservedOn(n.Name())})
 	}
 	if prefer != "" {
 		// Disks are node-local: a sandbox with a disk can only start where the disk is.
@@ -125,7 +145,20 @@ func (s *Scheduler) Place(ctx context.Context, sandboxID string, sz runtime.Size
 	if len(cands) == 0 {
 		return nil, runtime.ErrNoCapacity
 	}
-	sort.Slice(cands, func(i, j int) bool { return cands[i].free > cands[j].free })
+	// Ties (equal free memory, or drivers without a memory limit) break on machine count.
+	sort.SliceStable(cands, func(i, j int) bool {
+		a, b := cands[i], cands[j]
+		if s.pack {
+			if a.free != b.free {
+				return a.free < b.free
+			}
+			return a.machines > b.machines
+		}
+		if a.free != b.free {
+			return a.free > b.free
+		}
+		return a.machines < b.machines
+	})
 	s.reserved[sandboxID], s.placed[sandboxID] = sz, cands[0].n.Name()
 	return cands[0].n, nil
 }

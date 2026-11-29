@@ -119,7 +119,7 @@ func main() {
 
 	// `shipd --config X` with no subcommand runs serve (deploy/ systemd units use it).
 	root.RunE = serve.RunE
-	root.AddCommand(serve, admin, ver, doctor)
+	root.AddCommand(serve, admin, ver, doctor, nodeCmd(loadCfg, &logLevel))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := root.ExecuteContext(ctx); err != nil {
@@ -152,16 +152,12 @@ func openCore(ctx context.Context, cfg *config.Config, log *slog.Logger) (*core.
 		st.Close()
 		return nil, nil, err
 	}
-	d, err := newDriver(ctx, cfg, log)
+	nodes, err := buildNodes(ctx, cfg, log)
 	if err != nil {
 		st.Close()
-		return nil, nil, fmt.Errorf("driver %s: %w", cfg.Driver, err)
+		return nil, nil, err
 	}
-	host, _ := os.Hostname()
-	if host == "" {
-		host = "local"
-	}
-	c, err := core.New(core.Options{Config: cfg, Store: st, Keyring: kr, Nodes: []core.Node{&core.LocalNode{NodeName: host, D: d}}, Logger: log, Version: version})
+	c, err := core.New(core.Options{Config: cfg, Store: st, Keyring: kr, Nodes: nodes, Logger: log, Version: version})
 	if err != nil {
 		st.Close()
 		return nil, nil, err
@@ -178,6 +174,7 @@ func withCore(ctx context.Context, load func() (*config.Config, error), level st
 	// driver instance next to a running shipd would fight over host networking and VMs.
 	log := newLogger(level)
 	cfg.Driver = "fake"
+	cfg.Nodes = nil
 	c, st, err := openCore(ctx, cfg, log)
 	if err != nil {
 		return err
@@ -273,6 +270,14 @@ func runDoctor(ctx context.Context, cfg *config.Config) error {
 	}
 	if strings.HasPrefix(cfg.PublicURL, "http://") && !strings.Contains(cfg.PublicURL, "localhost") && !strings.Contains(cfg.PublicURL, "127.0.0.1") {
 		check(true, "warning", "publicURL is plain http; put shipd behind TLS (Caddy) in production")
+	}
+	good = nodesDoctor(ctx, cfg) && good
+	if cfg.Driver == "none" {
+		check(true, "driver none", "no local sandboxes; this host is a control plane only")
+		if !good {
+			return errors.New("doctor found problems")
+		}
+		return nil
 	}
 	good = driverDoctor(ctx, cfg) && good
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))

@@ -49,6 +49,15 @@ Last updated 2026-11-28.
 
 ## Verified with tests only (fakes, no real machines)
 
+* Multi-node (2026-11-29): `shipd node` and `internal/runtime/remote`, tested with fake
+  drivers behind real TLS servers (`go test ./internal/runtime/remote`, with `-race`) and with
+  real binaries (a `driver: none` control plane and two `shipd node` processes driven by the
+  `ship` CLI): placement across nodes (spread and pack), exec through the agent tunnel,
+  stop and resume and forks on the node holding the disk, deletes cleaning up on the node,
+  the guest proxy to the control plane, new sandboxes going to the remaining node when one
+  dies, certificate pin and token rejection. Not yet run with Cloud Hypervisor on two real
+  hosts.
+
 * Control plane: every route, limits and 429s, idempotency, scoped and sandbox-bound keys,
   environments and upgrades, webhooks signing and retries, OpenTelemetry export, agent
   self-signup, sessions, data retention.

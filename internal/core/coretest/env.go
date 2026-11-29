@@ -29,6 +29,13 @@ type Env struct {
 // New builds an Env. mutate may adjust the config before Core is created.
 func New(t testing.TB, mutate ...func(*config.Config)) *Env {
 	t.Helper()
+	return NewWithNodes(t, nil, mutate...)
+}
+
+// NewWithNodes builds an Env whose Core schedules on the nodes returned by nodes (called
+// once with the Env's FakeDriver as the default local driver). nil means one local node.
+func NewWithNodes(t testing.TB, nodes func(local *FakeDriver) []core.Node, mutate ...func(*config.Config)) *Env {
+	t.Helper()
 	dir := t.TempDir()
 	cfg := &config.Config{DataDir: dir, Driver: "fake", PublicURL: "http://ship.test", HostDomain: "on.ship.test"}
 	cfg.ApplyDefaults()
@@ -50,7 +57,11 @@ func New(t testing.TB, mutate ...func(*config.Config)) *Env {
 		t.Fatal(err)
 	}
 	d := NewFakeDriver()
-	c, err := core.New(core.Options{Config: cfg, Store: st, Keyring: kr, Nodes: []core.Node{&core.LocalNode{NodeName: "local", D: d}},
+	ns := []core.Node{&core.LocalNode{NodeName: "local", D: d}}
+	if nodes != nil {
+		ns = nodes(d)
+	}
+	c, err := core.New(core.Options{Config: cfg, Store: st, Keyring: kr, Nodes: ns,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test"})
 	if err != nil {
 		t.Fatal(err)

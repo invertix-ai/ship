@@ -46,3 +46,13 @@ driverOptions:
     rawPortMin: 40000
     rawPortMax: 49999
     # upstreamDns: [1.1.1.1, 9.9.9.9]  # default: systemd-resolved upstreams
+
+# More hosts (docs/multi-node.md): run `shipd node` on each and list it here.
+# `shipd node info` on the node prints its entry. driver: none makes this host a control
+# plane only (no local sandboxes).
+# placement: pack                        # spread (default) | pack (fills hosts, cheaper)
+# nodes:
+#   - name: fsn1-node2
+#     url: https://203.0.113.20:7070
+#     tokenFile: /etc/ship/nodes/fsn1-node2.token
+#     fingerprint: sha256:...

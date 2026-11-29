@@ -58,5 +58,9 @@ Clouds with nested virtualization (EC2 m8i, for example) cost 5 to 8 times more 
 and charge for egress, which matters for desktop streaming (about 1 to 4 GB per hour at 1080p).
 Use them for development and burst capacity, not the base fleet.
 
+With several hosts, `placement: pack` (see [multi-node.md](multi-node.md)) keeps hosts full
+and lets lightly used ones drain, which is how the 60% fill above rises towards 75%: at that fill
+compute drops from $1.90 to about $1.50 per typical user.
+
 Not measured yet: real density at `cpuOvercommit: 2` with several active desktops, and KSM savings
 on a full host. Prices of hosts come from [research/bare-metal.md](research/bare-metal.md).

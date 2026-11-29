@@ -136,6 +136,7 @@ everyone, remove `allowedEmailDomains` and set `openSignup: true`.
 | 10053/udp+tcp | DNS proxy | guest port 53 is redirected here; closed to the outside |
 | 22000 + i | sandbox *i* SSH | DNAT to guest :22, `inbound: ship-only` limits sources |
 | 40000-49999 | raw ports | DNAT to guest ports (`ExposeRawPort`) |
+| 7070/tcp | `shipd node` | extra hosts only; open to the control plane's IP only ([multi-node.md](multi-node.md)) |
 
 Do not install Docker on the host: it sets the iptables FORWARD policy to drop and breaks
 sandbox NAT. Nested Docker inside sandboxes is fine.
