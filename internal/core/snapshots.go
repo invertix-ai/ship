@@ -203,7 +203,7 @@ func (c *Core) SnapshotTree(ctx context.Context, p *Principal, id, root string, 
 		return out, nil
 	}
 	if err != nil {
-		return nil, Errf(502, "snapshot_read_failed", "reading the snapshot failed: %v", err)
+		return nil, upstreamError(502, "snapshot_read_failed", "reading the snapshot failed", err)
 	}
 	out.TreeAvailable, out.Truncated, out.Entries = true, truncated, entries
 	for _, e := range entries {
@@ -236,7 +236,7 @@ func (c *Core) SnapshotFile(ctx context.Context, p *Principal, id, path string) 
 		return nil, false, NotFound("path " + path)
 	}
 	if err != nil {
-		return nil, false, Errf(502, "snapshot_read_failed", "reading the snapshot failed: %v", err)
+		return nil, false, upstreamError(502, "snapshot_read_failed", "reading the snapshot failed", err)
 	}
 	return rc, isTar, nil
 }

@@ -5005,6 +5005,9 @@ components:
         user:
           type: string
           description: "default \"user\"; \"root\" allowed"
+        root:
+          type: boolean
+          description: "same as user: \"root\""
         timeoutSeconds:
           type: integer
         detached:
@@ -6348,6 +6351,8 @@ components:
           type: boolean
         count:
           type: integer
+        cold:
+          type: boolean
     HarnessCustomization:
       type: object
       description: "HarnessCustomization: house rules, MCP servers and skills written into every harness."
@@ -6543,6 +6548,10 @@ components:
           type: string
         id:
           type: string
+          description: "the sandbox acted on; for fork, the (first) new sandbox"
+        sourceId:
+          type: string
+          description: "fork: the sandbox it was forked from"
         status:
           type: string
         sandbox:
@@ -6604,6 +6613,10 @@ components:
           type: integer
         usedSeconds:
           type: integer
+        pricePerMonth:
+          type: number
+        overageDollars:
+          type: number
         savedSnapshots:
           "$ref": "#/components/schemas/WindowLimit"
         walletDollars:
@@ -6625,6 +6638,7 @@ components:
         - machineTypes
         - includedSeconds
         - usedSeconds
+        - overageDollars
         - savedSnapshots
         - walletDollars
     LoginRequest:
@@ -7615,6 +7629,7 @@ components:
           type:
             - string
             - "null"
+          description: "private IPv4; null unless the caller can exec in the sandbox"
         ipv6:
           type:
             - string

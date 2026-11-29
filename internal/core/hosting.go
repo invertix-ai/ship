@@ -138,7 +138,7 @@ func (c *Core) exposeRaw(ctx context.Context, sb *store.Sandbox, port int, proto
 			return ep, nil
 		}
 		if !errors.Is(err, runtime.ErrUnsupported) {
-			return "", Errf(502, "expose_failed", "exposing the port failed: %v", err)
+			return "", upstreamError(502, "expose_failed", "exposing the port failed", err)
 		}
 	}
 	if proto != "tcp" {

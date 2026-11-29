@@ -94,7 +94,7 @@ Or in one command: `ship run --push . --timeout 1800 -- make test`.
 | Command | What it does |
 | - | - |
 | `ship new` | Create and wait. `--type small\|default\|large\|xlarge`, `--from <saved snapshot or shc_ code>`, `--name`, `--label k=v`, `-e/--env K=V`, `--environment <env>`, `--no-env`, `--ttl 3600\|90m\|2h\|7d`, `--no-auto-stop`, `--network open\|deny\|allow\|environment`, `--allow <domain\|ip\|cidr>`, `--inbound open\|ship-only`, `--allow-from <ip\|cidr\|me>`, `--setup ./script.sh`, `--file /remote/path=./local`, `--host 3000[:public]`, `--count N`, `--fail-fast`, `--no-snapshots`, `--no-monitoring`, `--visibility`, `--image`, `--wait` (default) / `--no-wait`. |
-| `ship list` | `--all`, `--state ready,idle`, `--label k=v`. The current sandbox is marked `*`. |
+| `ship list` | `--all`, `--state ready,idle` (stopped sandboxes are `archived`), `--label k=v`. The current sandbox is marked `*`. |
 | `ship info [id]` | Everything about one sandbox. |
 | `ship rename <id> <name>` | |
 | `ship extend [id]` | `--hours`, `--minutes`, `--ttl`, `--no-auto-stop`. Default: one hour from now. |

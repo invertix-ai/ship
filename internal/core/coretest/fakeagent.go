@@ -462,6 +462,13 @@ func (a *FakeAgent) exec(w http.ResponseWriter, r *http.Request) {
 		agentErr(w, 400, "invalid_request", err.Error())
 		return
 	}
+	if req.Command == "whoami" { // reports the user the command runs as
+		u := req.User
+		if u == "" {
+			u = "user"
+		}
+		req.Command = "echo " + u
+	}
 	now := time.Now().UTC()
 	a.mu.Lock()
 	a.nextPID++

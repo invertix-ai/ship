@@ -2,7 +2,6 @@ package wire
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -201,11 +200,5 @@ func decodeBody(r *http.Request, v any) error {
 	if err != nil {
 		return core.BadRequest("reading body: %v", err)
 	}
-	if len(strings.TrimSpace(string(b))) == 0 {
-		return nil
-	}
-	if err := json.Unmarshal(b, v); err != nil {
-		return core.BadRequest("invalid JSON body: %v", err)
-	}
-	return nil
+	return core.DecodeJSON(b, v)
 }

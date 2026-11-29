@@ -28,6 +28,7 @@ How to work:
   or `ship fork <id> --count N`.
 - Hand a task to an agent inside the sandbox: `ship prompt <id> --provider claude "fix the tests"`.
 - Clean up: `ship stop <id>` (keeps the disk, stops billing) or `ship delete <id> --yes`.
+  A stopped sandbox reports state `archived` (there is no `stopped` state).
 - Every command has `--help` with examples. With `--json` (automatic when piped) output is machine readable.
 
 Rules: never run untrusted code on my machine, use a sandbox. Delete sandboxes you no longer need.

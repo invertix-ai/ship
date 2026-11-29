@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -67,8 +68,17 @@ func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request, p *core.P
 	if req.TimeoutSeconds < 0 || req.TimeoutSeconds > 600 {
 		return core.BadRequest("timeoutSeconds must be between 1 and 600 (use detached for longer)")
 	}
+	if req.Root {
+		if req.User != "" && req.User != "root" {
+			return core.BadRequest("root: true conflicts with user %q", req.User)
+		}
+		req.User, req.Root = "root", false
+	}
 	if req.User != "" && req.User != "user" && req.User != "root" {
 		return core.BadRequest("user must be user or root")
+	}
+	if err := core.ValidateEnv(req.Env); err != nil {
+		return err
 	}
 	if req.Detached && req.Stream {
 		return core.BadRequest("detached and stream are exclusive")
@@ -276,7 +286,11 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request, p *core.P
 		return err
 	}
 	q := r.URL.Query()
-	h, err := s.c.CommandHistory(r.Context(), sb, q.Get("mode"), q.Get("q"), qInt(r, "limit", 50), q.Get("cursor"))
+	limit, err := qLimit(r, 50, 500)
+	if err != nil {
+		return err
+	}
+	h, err := s.c.CommandHistory(r.Context(), sb, q.Get("mode"), q.Get("q"), limit, q.Get("cursor"))
 	if err != nil {
 		return err
 	}
@@ -398,6 +412,13 @@ func (s *Server) handleArtifactPut(w http.ResponseWriter, r *http.Request, p *co
 	return s.putRaw(w, r, cl, path, r.URL.Query().Get("mode"), qBool(r, "extract"))
 }
 
+// maxUploadBytes caps one raw file upload (PUT .../artifacts and signed upload URLs).
+const maxUploadBytes = 5 << 30
+
+func uploadTooLarge() error {
+	return core.Errf(http.StatusRequestEntityTooLarge, "body_too_large", "upload is larger than %d GiB", maxUploadBytes>>30)
+}
+
 func (s *Server) putRaw(w http.ResponseWriter, r *http.Request, cl *agentclient.Client, path, mode string, extract bool) error {
 	q := url.Values{"path": {path}}
 	if mode != "" {
@@ -406,8 +427,16 @@ func (s *Server) putRaw(w http.ResponseWriter, r *http.Request, cl *agentclient.
 	if extract {
 		q.Set("extract", "1")
 	}
-	resp, err := cl.Raw(r.Context(), http.MethodPut, "/v1/files/raw?"+q.Encode(), r.Body, "application/octet-stream")
+	if r.ContentLength > maxUploadBytes {
+		return uploadTooLarge()
+	}
+	body := http.MaxBytesReader(w, r.Body, maxUploadBytes)
+	resp, err := cl.Raw(r.Context(), http.MethodPut, "/v1/files/raw?"+q.Encode(), body, "application/octet-stream")
 	if err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			return uploadTooLarge()
+		}
 		return core.AgentError(err)
 	}
 	copyResponse(w, resp)

@@ -71,6 +71,11 @@ func (c *Core) access(p *Principal, sb *store.Sandbox) string {
 	return "view"
 }
 
+// canExecOn reports whether p may run commands in sb.
+func (c *Core) canExecOn(p *Principal, sb *store.Sandbox) bool {
+	return p != nil && p.Can(ActSandboxExec) && p.sandboxInScope(sb) == nil && c.access(p, sb) != "view"
+}
+
 // View converts a sandbox record to the API shape for p (p may be nil for webhooks).
 func (c *Core) View(ctx context.Context, p *Principal, sb *store.Sandbox) api.Sandbox {
 	return c.view(ctx, p, sb)
@@ -83,13 +88,19 @@ func (c *Core) view(ctx context.Context, p *Principal, sb *store.Sandbox) api.Sa
 		ID: sb.ID, Name: sb.Name, State: sb.State, Error: sb.Error, Labels: sb.Labels, Health: sb.Health,
 		HealthReason: sb.HealthReason, DegradedSince: sb.DegradedAt, Hydrated: sb.Hydrated, HydratedAt: sb.HydratedAt,
 		Type: sb.Type, VCPU: sz.VCPU, MemoryGB: sz.MemoryGB, DiskGB: sz.DiskGB, BillingMultiplier: c.multiplier(sb.Type),
-		MachineProvider: sb.Provider, Node: sb.Node, Subdomain: sb.Subdomain, URL: &dash, IP: sb.IP, IPv6: sb.IPv6,
+		MachineProvider: sb.Provider, Node: sb.Node, Subdomain: sb.Subdomain, URL: &dash, IPv6: sb.IPv6,
 		SSHEndpoint: sb.SSHEndpoint, CreatedAt: sb.CreatedAt, UpdatedAt: sb.UpdatedAt, StoppedAt: sb.StoppedAt,
 		ArchiveAfter: sb.ArchiveAfter, TTLSeconds: sb.TTLSeconds, DataExpiredAt: sb.DataExpiredAt,
 		DesktopAvailable: true, Snapshots: sb.Snapshots, Monitoring: sb.Monitoring, Network: sb.Network,
 		SnapshotAvailable: sb.SourceSnapshot != "" && sb.DataExpiredAt == nil, SnapshotCompletedAt: sb.SnapshotCompletedAt,
 		EnvironmentID: sb.EnvironmentID, EnvironmentVersion: sb.EnvironmentVersion, ForkedFrom: sb.ForkedFrom,
 		FromSnapshot: sb.FromSnapshot, Access: c.access(p, sb), Visibility: sb.Visibility,
+	}
+	// The private IPv4 address only goes to callers who could read it from inside the
+	// sandbox anyway (ip addr): exec scope and more than view access. Webhooks (p nil) and
+	// read-only keys do not get it.
+	if c.canExecOn(p, sb) {
+		out.IP = sb.IP
 	}
 	if out.Labels == nil {
 		out.Labels = map[string]string{}
@@ -211,10 +222,14 @@ func (c *Core) Create(ctx context.Context, p *Principal, req api.CreateSandboxRe
 		}
 		files = append(files, f)
 	}
-	for k := range req.Env {
-		if !validEnvKey(k) {
-			return nil, BadRequest("invalid env var name %q", k)
-		}
+	if err := ValidateEnv(req.Env); err != nil {
+		return nil, err
+	}
+	if err := ValidateName("name", req.Name); err != nil {
+		return nil, err
+	}
+	if err := ValidateLabels(req.Labels); err != nil {
+		return nil, err
 	}
 	res := &CreateResult{}
 	for i := 0; i < count; i++ {
@@ -418,12 +433,18 @@ func (c *Core) Update(ctx context.Context, p *Principal, ref string, req api.Upd
 		return nil, err
 	}
 	if req.Name != nil {
+		if err := ValidateName("name", *req.Name); err != nil {
+			return nil, err
+		}
 		if strings.TrimSpace(*req.Name) == "" {
 			return nil, BadRequest("name cannot be empty")
 		}
 		sb.Name = strings.TrimSpace(*req.Name)
 	}
 	if req.Labels != nil {
+		if err := ValidateLabels(req.Labels); err != nil {
+			return nil, err
+		}
 		if sb.Labels == nil {
 			sb.Labels = map[string]string{}
 		}

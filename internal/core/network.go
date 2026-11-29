@@ -170,7 +170,7 @@ func (c *Core) SetNetwork(ctx context.Context, p *Principal, ref string, req api
 			case err == runtime.ErrUnsupported:
 				st = "none"
 			default:
-				return nil, Errf(502, "network_apply_failed", "applying the network policy failed: %v", err)
+				return nil, upstreamError(502, "network_apply_failed", "applying the network policy failed", err)
 			}
 			sb, _ = c.mutate(ctx, sb.ID, func(cur *store.Sandbox) error {
 				cur.Network.Status = st

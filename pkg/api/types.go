@@ -42,6 +42,9 @@ type PageInfo struct {
 
 // ---------- Sandboxes ----------
 
+// SandboxState: provisioning, provisioned, cloning -> ready, idle, running (live) ->
+// archiving -> archived. A stopped sandbox is in state "archived" (there is no "stopped"
+// state): wait for archived after POST /sandboxes/{id}/stop.
 type SandboxState string
 
 const (
@@ -87,7 +90,7 @@ type Sandbox struct {
 	Node                string            `json:"node,omitempty"`
 	Subdomain           string            `json:"subdomain"`
 	URL                 *string           `json:"url"` // dashboard URL of the sandbox
-	IP                  *string           `json:"ip"`
+	IP                  *string           `json:"ip"`  // private IPv4; null unless the caller can exec in the sandbox
 	IPv6                *string           `json:"ipv6,omitempty"`
 	SSHEndpoint         *string           `json:"sshEndpoint"` // host:port when reachable directly
 	CreatedAt           time.Time         `json:"createdAt"`
@@ -242,7 +245,8 @@ type Operation struct {
 // type: sandbox.stopping | sandbox.resuming | sandbox.forked | ...
 type LifecycleResponse struct {
 	Envelope
-	ID        string     `json:"id"`
+	ID        string     `json:"id"`                 // the sandbox acted on; for fork, the (first) new sandbox
+	SourceID  string     `json:"sourceId,omitempty"` // fork: the sandbox it was forked from
 	Status    string     `json:"status"`
 	Sandbox   *Sandbox   `json:"sandbox"`
 	Sandboxes []Sandbox  `json:"sandboxes,omitempty"`
@@ -332,6 +336,7 @@ type CommandRequest struct {
 	Cwd            string            `json:"cwd,omitempty"`
 	Env            map[string]string `json:"env,omitempty"`
 	User           string            `json:"user,omitempty"` // default "user"; "root" allowed
+	Root           bool              `json:"root,omitempty"` // same as user: "root"
 	TimeoutSeconds int               `json:"timeoutSeconds,omitempty"`
 	Detached       bool              `json:"detached,omitempty"`
 	Stream         bool              `json:"stream,omitempty"`

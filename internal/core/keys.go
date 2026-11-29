@@ -101,9 +101,16 @@ func (c *Core) CreateAPIKey(ctx context.Context, p *Principal, req api.CreateAPI
 
 func (c *Core) ListAPIKeys(ctx context.Context, p *Principal) ([]store.APIKey, error) {
 	if err := p.Require(ActKeysManage); err != nil {
-		if err2 := p.Require(ActAccountRead); err2 != nil {
+		// Without keys.manage a key may see itself (its expiry and usage), not the
+		// user's other keys.
+		if p.Require(ActAccountRead) != nil || p.Key == nil {
 			return nil, err
 		}
+		k, gerr := c.st.GetAPIKey(ctx, p.Key.ID)
+		if gerr != nil || k.Revoked {
+			return []store.APIKey{}, nil
+		}
+		return []store.APIKey{*k}, nil
 	}
 	return c.st.ListAPIKeys(ctx, p.UserID(), p.OrgID(), false)
 }

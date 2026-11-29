@@ -385,6 +385,8 @@ export interface CommandRequest {
   env?: Record<string, string>;
   /** default "user"; "root" allowed */
   user?: string;
+  /** same as user: "root" */
+  root?: boolean;
   timeoutSeconds?: number;
   detached?: boolean;
   stream?: boolean;
@@ -936,6 +938,7 @@ export interface ForkRequest {
   ttlSeconds?: number | null;
   noAutoStop?: boolean;
   count?: number;
+  cold?: boolean;
 }
 
 /** HarnessCustomization: house rules, MCP servers and skills written into every harness. */
@@ -1035,7 +1038,10 @@ export interface InviteResponse {
 export interface LifecycleResponse {
   ok: boolean;
   type: string;
+  /** the sandbox acted on; for fork, the (first) new sandbox */
   id: string;
+  /** fork: the sandbox it was forked from */
+  sourceId?: string;
   status: string;
   sandbox: Sandbox | null;
   sandboxes?: Sandbox[];
@@ -1058,6 +1064,8 @@ export interface LimitsResponse {
   machineTypes: MachineType[];
   includedSeconds: number;
   usedSeconds: number;
+  pricePerMonth?: number;
+  overageDollars: number;
   savedSnapshots: WindowLimit;
   walletDollars: number;
   /** free capacity of the cluster */
@@ -1468,6 +1476,7 @@ export interface Sandbox {
   subdomain: string;
   /** dashboard URL of the sandbox */
   url: string | null;
+  /** private IPv4; null unless the caller can exec in the sandbox */
   ip: string | null;
   ipv6?: string | null;
   /** host:port when reachable directly */

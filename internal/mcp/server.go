@@ -90,7 +90,14 @@ func NewHTTPHandler(apiBaseURL string, opts *HTTPOptions) http.Handler {
 			return NewDocsServer(c)
 		}
 		return NewServer(c)
-	}, &sdk.StreamableHTTPOptions{Stateless: true})
+	}, &sdk.StreamableHTTPOptions{
+		Stateless: true,
+		// shipd listens on loopback behind the edge proxy, so the SDK's DNS rebinding check
+		// (loopback listener + non-loopback Host) would refuse every request made at the
+		// public URL. Rebinding cannot reach this handler anyway: each request needs a bearer
+		// API key, which a rebinding page has no way to send.
+		DisableLocalhostProtection: true,
+	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if bearer(r) == "" {
 			w.Header().Set("Content-Type", "application/json")

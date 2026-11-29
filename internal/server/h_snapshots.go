@@ -11,7 +11,10 @@ import (
 )
 
 func (s *Server) handleOrgSnapshots(w http.ResponseWriter, r *http.Request, p *core.Principal) error {
-	limit := qInt(r, "limit", 100)
+	limit, err := qLimit(r, 100, 500)
+	if err != nil {
+		return err
+	}
 	l, err := s.c.OrgSnapshots(r.Context(), p, limit)
 	if err != nil {
 		return err
@@ -31,7 +34,11 @@ func (s *Server) handleDeleteSnapshot(w http.ResponseWriter, r *http.Request, p 
 }
 
 func (s *Server) handleSnapshotTree(w http.ResponseWriter, r *http.Request, p *core.Principal) error {
-	t, err := s.c.SnapshotTree(r.Context(), p, r.PathValue("snapshotId"), r.URL.Query().Get("path"), qInt(r, "limit", 1000))
+	limit, err := qLimit(r, 1000, 10000)
+	if err != nil {
+		return err
+	}
+	t, err := s.c.SnapshotTree(r.Context(), p, r.PathValue("snapshotId"), r.URL.Query().Get("path"), limit)
 	if err != nil {
 		return err
 	}

@@ -469,7 +469,7 @@ export class Orgs extends Resource {
   async members(org: string): Promise<T.OrgMember[]> {
     return (await this.http.json<T.OrgMembers>({ method: "GET", path: `/orgs/${esc(org)}/members` })).members ?? [];
   }
-  invite(org: string, o: { login?: string; email?: string; role?: string } = {}): Promise<T.InviteResponse> {
+  invite(org: string, o: { login?: string; role?: string } = {}): Promise<T.InviteResponse> {
     return this.http.json({ method: "POST", path: `/orgs/${esc(org)}/invites`, body: clean(o) });
   }
   async join(inviteCode: string): Promise<T.Org> {

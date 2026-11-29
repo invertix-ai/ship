@@ -324,14 +324,11 @@ func decode(r *http.Request, v any) error {
 	if len(b) > maxJSONBody {
 		return core.Errf(413, "body_too_large", "request body too large")
 	}
-	if len(strings.TrimSpace(string(b))) == 0 {
-		return nil
-	}
-	if err := json.Unmarshal(b, v); err != nil {
-		return core.BadRequest("invalid JSON body: %v", err)
-	}
-	return nil
+	return decodeBytes(b, v)
 }
+
+// decodeBytes strictly decodes a JSON request body into v (see core.DecodeJSON).
+func decodeBytes(b []byte, v any) error { return core.DecodeJSON(b, v) }
 
 // rawJSON reads the body keeping the bytes (to detect explicit nulls).
 func rawJSON(r *http.Request) ([]byte, error) {
@@ -362,6 +359,20 @@ func qInt(r *http.Request, k string, def int) int {
 		}
 	}
 	return def
+}
+
+// qLimit reads the "limit" query parameter: def when absent, a 400 when it is not an
+// integer from 1 to max (rather than silently using the default or a clamped value).
+func qLimit(r *http.Request, def, max int) (int, error) {
+	v := r.URL.Query().Get("limit")
+	if v == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > max {
+		return 0, core.BadRequest("limit must be an integer from 1 to %d", max)
+	}
+	return n, nil
 }
 
 func qBool(r *http.Request, k string) bool {

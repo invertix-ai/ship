@@ -34,8 +34,8 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request, p *
 	}
 	var req api.CreateSandboxRequest
 	if len(strings.TrimSpace(string(body))) > 0 {
-		if err := json.Unmarshal(body, &req); err != nil {
-			return core.BadRequest("invalid JSON body: %v", err)
+		if err := decodeBytes(body, &req); err != nil {
+			return err
 		}
 	}
 	res, err := s.c.Create(r.Context(), p, req, hasNull(body, "ttlSeconds"), qBool(r, "wait"))
@@ -48,7 +48,11 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request, p *
 
 func (s *Server) handleListSandboxes(w http.ResponseWriter, r *http.Request, p *core.Principal) error {
 	q := r.URL.Query()
-	o := core.ListOptions{Name: q.Get("name"), NamePrefix: q.Get("namePrefix"), Limit: qInt(r, "limit", 50), Cursor: q.Get("cursor"), Sort: q.Get("sort")}
+	limit, err := qLimit(r, 50, 200)
+	if err != nil {
+		return err
+	}
+	o := core.ListOptions{Name: q.Get("name"), NamePrefix: q.Get("namePrefix"), Limit: limit, Cursor: q.Get("cursor"), Sort: q.Get("sort")}
 	for _, st := range q["state"] {
 		for _, x := range strings.Split(st, ",") {
 			if x = strings.TrimSpace(x); x != "" {
@@ -69,10 +73,6 @@ func (s *Server) handleListSandboxes(w http.ResponseWriter, r *http.Request, p *
 	sbs, next, err := s.c.List(r.Context(), p, o)
 	if err != nil {
 		return err
-	}
-	limit := o.Limit
-	if limit <= 0 || limit > 200 {
-		limit = 50
 	}
 	out := api.SandboxListResponse{Envelope: env("sandbox.list"), Sandboxes: sbs, PageInfo: pageInfo(next, limit)}
 	if qBool(r, "deletedCost") {
@@ -98,8 +98,8 @@ func (s *Server) handleUpdateSandbox(w http.ResponseWriter, r *http.Request, p *
 	}
 	var req api.UpdateSandboxRequest
 	if len(strings.TrimSpace(string(body))) > 0 {
-		if err := json.Unmarshal(body, &req); err != nil {
-			return core.BadRequest("invalid JSON body: %v", err)
+		if err := decodeBytes(body, &req); err != nil {
+			return err
 		}
 	}
 	if hasNull(body, "ttlSeconds") {
@@ -209,8 +209,8 @@ func (s *Server) handleResume(w http.ResponseWriter, r *http.Request, p *core.Pr
 	}
 	var req api.ResumeRequest
 	if len(strings.TrimSpace(string(body))) > 0 {
-		if err := json.Unmarshal(body, &req); err != nil {
-			return core.BadRequest("invalid JSON body: %v", err)
+		if err := decodeBytes(body, &req); err != nil {
+			return err
 		}
 	}
 	if hasNull(body, "ttlSeconds") {
@@ -237,18 +237,22 @@ func (s *Server) handleFork(w http.ResponseWriter, r *http.Request, p *core.Prin
 	}
 	var req api.ForkRequest
 	if len(strings.TrimSpace(string(body))) > 0 {
-		if err := json.Unmarshal(body, &req); err != nil {
-			return core.BadRequest("invalid JSON body: %v", err)
+		if err := decodeBytes(body, &req); err != nil {
+			return err
 		}
 	}
 	forks, err := s.c.Fork(r.Context(), p, r.PathValue("id"), req, hasNull(body, "ttlSeconds"), qBool(r, "wait"))
 	if err != nil {
 		return err
 	}
-	out := api.LifecycleResponse{Envelope: env("sandbox.forked"), ID: r.PathValue("id")}
+	out := api.LifecycleResponse{Envelope: env("sandbox.forked")}
 	for i, f := range forks {
 		v := s.c.View(r.Context(), p, f)
 		if i == 0 {
+			out.ID = f.ID
+			if f.ForkedFrom != nil {
+				out.SourceID = *f.ForkedFrom
+			}
 			out.Sandbox, out.Status = &v, string(f.State)
 		}
 		out.Sandboxes = append(out.Sandboxes, v)
@@ -308,7 +312,11 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request, p *core.Pr
 		return err
 	}
 	q := r.URL.Query()
-	f := store.EventFilter{SandboxID: sb.ID, ConversationID: q.Get("conversation"), PromptID: q.Get("prompt"), Limit: qInt(r, "limit", 100)}
+	limit, err := qLimit(r, 100, 1000)
+	if err != nil {
+		return err
+	}
+	f := store.EventFilter{SandboxID: sb.ID, ConversationID: q.Get("conversation"), PromptID: q.Get("prompt"), Limit: limit}
 	for _, t := range q["type"] {
 		for _, x := range strings.Split(t, ",") {
 			if x = strings.TrimSpace(x); x != "" {

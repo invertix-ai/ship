@@ -636,8 +636,8 @@ class Orgs(_Resource):
         return models.OrgMembers.from_dict(body).members
 
     @op
-    def invite(self, org: str, *, login: Optional[str] = None, email: Optional[str] = None, role: Optional[str] = None) -> Any:
-        body = yield Req("POST", f"/orgs/{esc(org)}/invites", json=clean({"login": login, "email": email, "role": role}))
+    def invite(self, org: str, *, login: Optional[str] = None, role: Optional[str] = None) -> Any:
+        body = yield Req("POST", f"/orgs/{esc(org)}/invites", json=clean({"login": login, "role": role}))
         return models.InviteResponse.from_dict(body)
 
     @op

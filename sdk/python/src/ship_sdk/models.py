@@ -1118,6 +1118,7 @@ class CommandRequest(Model):
     cwd: str = ""
     env: Dict[str, str] = field(default_factory=dict)
     user: str = ""
+    root: bool = False
     timeout_seconds: int = 0
     detached: bool = False
     stream: bool = False
@@ -1132,6 +1133,7 @@ class CommandRequest(Model):
             cwd=_nz(g("cwd"), ""),
             env=dict(g("env") or {}),
             user=_nz(g("user"), ""),
+            root=_nz(g("root"), False),
             timeout_seconds=_nz(g("timeoutSeconds"), 0),
             detached=_nz(g("detached"), False),
             stream=_nz(g("stream"), False),
@@ -2330,6 +2332,7 @@ class ForkRequest(Model):
     ttl_seconds: Optional[int] = None
     no_auto_stop: bool = False
     count: int = 0
+    cold: bool = False
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "ForkRequest":
@@ -2347,6 +2350,7 @@ class ForkRequest(Model):
             ttl_seconds=g("ttlSeconds"),
             no_auto_stop=_nz(g("noAutoStop"), False),
             count=_nz(g("count"), 0),
+            cold=_nz(g("cold"), False),
             raw=d,
         )
 
@@ -2557,6 +2561,7 @@ class LifecycleResponse(Model):
     ok: bool = False
     type: str = ""
     id: str = ""
+    source_id: str = ""
     status: str = ""
     sandbox: Optional["Sandbox"] = None
     sandboxes: List["Sandbox"] = field(default_factory=list)
@@ -2571,6 +2576,7 @@ class LifecycleResponse(Model):
             ok=_nz(g("ok"), False),
             type=_nz(g("type"), ""),
             id=_nz(g("id"), ""),
+            source_id=_nz(g("sourceId"), ""),
             status=_nz(g("status"), ""),
             sandbox=_obj(Sandbox, g("sandbox")),
             sandboxes=[_obj(Sandbox, x) for x in (g("sandboxes") or [])],
@@ -2595,6 +2601,8 @@ class LimitsResponse(Model):
     machine_types: List["MachineType"] = field(default_factory=list)
     included_seconds: int = 0
     used_seconds: int = 0
+    price_per_month: float = 0.0
+    overage_dollars: float = 0.0
     saved_snapshots: "WindowLimit" = None
     wallet_dollars: float = 0.0
     capacity: Optional["Capacity"] = None
@@ -2614,6 +2622,8 @@ class LimitsResponse(Model):
             machine_types=[_obj(MachineType, x) for x in (g("machineTypes") or [])],
             included_seconds=_nz(g("includedSeconds"), 0),
             used_seconds=_nz(g("usedSeconds"), 0),
+            price_per_month=_nz(g("pricePerMonth"), 0.0),
+            overage_dollars=_nz(g("overageDollars"), 0.0),
             saved_snapshots=_obj(WindowLimit, g("savedSnapshots")),
             wallet_dollars=_nz(g("walletDollars"), 0.0),
             capacity=_obj(Capacity, g("capacity")),

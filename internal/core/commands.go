@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"path"
 	"strings"
@@ -37,7 +38,14 @@ func AgentError(err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	return Errf(http.StatusBadGateway, "agent_unreachable", "the sandbox agent did not answer: %v", err)
+	return upstreamError(http.StatusBadGateway, "agent_unreachable", "the sandbox agent did not answer", err)
+}
+
+// upstreamError logs err (it can hold internal addresses and paths: "dial tcp
+// 10.0.3.7:7070: connection refused") and returns an API error with msg only.
+func upstreamError(status int, code, msg string, err error) *Error {
+	slog.Warn(msg, "code", code, "err", err)
+	return Errf(status, code, "%s", msg)
 }
 
 // RecordCommand mirrors a command record into the store (best effort).

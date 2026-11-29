@@ -509,10 +509,8 @@ func (c *Core) Resume(ctx context.Context, p *Principal, ref string, req api.Res
 	if req.FailFast && !c.sched.HasCapacity(ctx, c.size(typ), sb.Node) {
 		return nil, NoCapacity("no machine with room for this sandbox is ready; retry later")
 	}
-	for k := range req.Env {
-		if !validEnvKey(k) {
-			return nil, BadRequest("invalid env var name %q", k)
-		}
+	if err := ValidateEnv(req.Env); err != nil {
+		return nil, err
 	}
 	sb, err = c.mutate(ctx, sb.ID, func(cur *store.Sandbox) error {
 		if cur.State != api.StateArchived {
@@ -579,6 +577,15 @@ func (c *Core) Fork(ctx context.Context, p *Principal, ref string, req api.ForkR
 	}
 	if p.BoundSandbox() != "" {
 		return nil, Forbidden("sandbox_bound", "a sandbox-bound key cannot fork")
+	}
+	if err := ValidateName("name", req.Name); err != nil {
+		return nil, err
+	}
+	if err := ValidateLabels(req.Labels); err != nil {
+		return nil, err
+	}
+	if err := ValidateEnv(req.Env); err != nil {
+		return nil, err
 	}
 	count := req.Count
 	if count <= 0 {
