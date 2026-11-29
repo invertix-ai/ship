@@ -80,7 +80,13 @@ type Config struct {
 	Plans         map[string]Plan `yaml:"plans"`
 	Defaults      Defaults        `yaml:"defaults"`
 	OpenSignup    bool            `yaml:"openSignup"`
-	Admin         Admin           `yaml:"admin"`
+	// Google turns on "Sign in with Google" (OpenID Connect) when ClientID is set.
+	Google Google `yaml:"google"`
+	// AllowedEmailDomains limits Google sign-in to accounts of these Google Workspace
+	// domains (for example [invertix.ai]); they may create accounts without openSignup.
+	// Empty: any verified Google account may sign in, and new accounts need openSignup.
+	AllowedEmailDomains []string `yaml:"allowedEmailDomains"`
+	Admin               Admin    `yaml:"admin"`
 	// DocsDir is served at /llms.txt and /docs/* when it exists.
 	DocsDir string `yaml:"docsDir"`
 	// RawPortRange is the host port range shipd uses for raw tcp ports ("20000-20999").
@@ -89,6 +95,15 @@ type Config struct {
 	TrustProxy bool `yaml:"trustProxy"`
 	// CI configures Ship CI (GitHub Actions runners on sandboxes).
 	CI CI `yaml:"ci"`
+}
+
+// Google is the OAuth client of "Sign in with Google". Its redirect URI is
+// <publicURL>/api/v1/auth/google/callback.
+type Google struct {
+	ClientID     string `yaml:"clientID"`
+	ClientSecret string `yaml:"clientSecret"`
+	// ClientSecretFile holds the secret instead of ClientSecret.
+	ClientSecretFile string `yaml:"clientSecretFile"`
 }
 
 // CI holds the GitHub App of Ship CI. Everything is optional: without an App, repos can
@@ -165,6 +180,9 @@ func (c *Config) applyEnv(get func(string) string) error {
 		"SHIP_CI_GITHUB_APP_SLUG":        &c.CI.GitHubAppSlug,
 		"SHIP_CI_GITHUB_APP_PRIVATE_KEY": &c.CI.GitHubAppPrivateKeyFile,
 		"SHIP_CI_WEBHOOK_SECRET":         &c.CI.WebhookSecret,
+		"SHIP_GOOGLE_CLIENT_ID":          &c.Google.ClientID,
+		"SHIP_GOOGLE_CLIENT_SECRET":      &c.Google.ClientSecret,
+		"SHIP_GOOGLE_CLIENT_SECRET_FILE": &c.Google.ClientSecretFile,
 	}
 	for k, p := range str {
 		if v := get(k); v != "" {
@@ -177,6 +195,9 @@ func (c *Config) applyEnv(get func(string) string) error {
 			return fmt.Errorf("SHIP_OPEN_SIGNUP: %w", err)
 		}
 		c.OpenSignup = b
+	}
+	if v := get("SHIP_ALLOWED_EMAIL_DOMAINS"); v != "" {
+		c.AllowedEmailDomains = strings.Split(v, ",")
 	}
 	if v := get("SHIP_TRUST_PROXY"); v != "" {
 		b, err := strconv.ParseBool(v)
@@ -316,6 +337,23 @@ func (c *Config) Validate() error {
 	}
 	if _, _, err := c.RawPorts(); err != nil {
 		return err
+	}
+	for i, d := range c.AllowedEmailDomains {
+		d = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(d), "@"))
+		if d == "" || strings.ContainsAny(d, "@/ ") || !strings.Contains(d, ".") {
+			return fmt.Errorf("config: allowedEmailDomains: %q is not a domain", c.AllowedEmailDomains[i])
+		}
+		c.AllowedEmailDomains[i] = d
+	}
+	if c.Google.ClientSecret == "" && c.Google.ClientSecretFile != "" {
+		b, err := os.ReadFile(c.Google.ClientSecretFile)
+		if err != nil {
+			return fmt.Errorf("config: google.clientSecretFile: %w", err)
+		}
+		c.Google.ClientSecret = strings.TrimSpace(string(b))
+	}
+	if c.Google.ClientID != "" && c.Google.ClientSecret == "" {
+		return fmt.Errorf("config: google.clientID is set but the client secret is missing")
 	}
 	return nil
 }

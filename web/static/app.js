@@ -308,8 +308,19 @@
       loadMe().then(done).catch(function (e) { setAPIKey(''); err.textContent = errMsg(e); });
     } }, field('API key', key), h('button', { type: 'submit' }, 'Use API key'));
 
-    replace(root, h('div', { class: 'auth' }, h('div', { class: 'brand' }, 'ship'),
-      h('div', { class: 'panel' }, claimNote, pwForm, h('div', { class: 'or' }, 'or'), keyForm, err)));
+    if (ctx.query.get('error')) err.textContent = ctx.query.get('error');
+    var google = h('div', { hidden: true });
+    api('GET', '/auth/methods', undefined, { noRedirect: true }).then(function (m) {
+      if (!m || !m.google) return;
+      var doms = m.allowedEmailDomains || [];
+      replace(google, h('a', { class: 'btn primary google', href: '/api/v1/auth/google' + qs({ next: next }) }, 'Sign in with Google'),
+        doms.length ? h('p', { class: 'muted' }, 'For @' + doms.join(', @') + ' accounts.') : null,
+        h('div', { class: 'or' }, 'or'));
+      google.hidden = false;
+    }).catch(function () { /* password sign-in still works */ });
+
+    replace(root, h('div', { class: 'auth' }, h('a', { class: 'brand', href: '/' }, 'ship'),
+      h('div', { class: 'panel' }, claimNote, google, pwForm, h('div', { class: 'or' }, 'or'), keyForm, err)));
     login.focus();
   }
 

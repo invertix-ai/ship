@@ -40,6 +40,13 @@ func Handler() http.Handler {
 			return
 		}
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if name == "" {
+			// The public landing page; the dashboard lives under /sandboxes and friends.
+			if data, err := fs.ReadFile(files, "landing.html"); err == nil {
+				serveBytes(w, r, "landing.html", data, "no-cache")
+				return
+			}
+		}
 		if name == "" || name == "index.html" {
 			serveIndex(w, r, files)
 			return
@@ -71,7 +78,7 @@ func serveBytes(w http.ResponseWriter, r *http.Request, name string, data []byte
 	h.Set("Content-Type", contentType(name))
 	h.Set("Cache-Control", cache)
 	h.Set("X-Content-Type-Options", "nosniff")
-	if name == "index.html" {
+	if name == "index.html" || name == "landing.html" {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
 	}

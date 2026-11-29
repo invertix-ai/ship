@@ -5,6 +5,15 @@ listen: "0.0.0.0:8080"
 publicURL: "https://api.@DOMAIN@"
 hostDomain: "@HOST_DOMAIN@"
 trustProxy: true
+
+# Sign in with Google (redirect URI: <publicURL>/api/v1/auth/google/callback). With
+# allowedEmailDomains, only accounts of those Google Workspace domains can sign in with
+# Google, and they get an account without openSignup. Empty it (and set openSignup: true)
+# to let any verified Google account in.
+# google:
+#   clientID: "...apps.googleusercontent.com"
+#   clientSecretFile: /etc/ship/google-client-secret
+# allowedEmailDomains: [example.com]
 dataDir: /var/lib/ship
 masterKeyFile: /etc/ship/master.key
 

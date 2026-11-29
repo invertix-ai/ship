@@ -94,6 +94,26 @@ edit `/etc/caddy/Caddyfile` (the `dns <provider> {env.VAR}` line) and
 5. IPv6 is optional. If the provider routes a `/64` to you, pass `--ipv6-prefix`.
    OVH: the `/64` is on-link, which is what `proxy_ndp` handles.
 
+## Sign-in and who can join
+
+Users sign in with a password, an API key or Google. Google sign-in needs an OAuth client
+(Google Cloud console, APIs and services, Credentials, "OAuth client ID", type "Web
+application") with the redirect URI `<publicURL>/api/v1/auth/google/callback`:
+
+```yaml
+google:
+  clientID: "...apps.googleusercontent.com"
+  clientSecretFile: /etc/ship/google-client-secret   # or clientSecret, or SHIP_GOOGLE_CLIENT_SECRET
+allowedEmailDomains: [example.com]                   # or SHIP_ALLOWED_EMAIL_DOMAINS=example.com
+```
+
+With `allowedEmailDomains`, only Google Workspace accounts of those domains get in (the
+token's `hd` claim and the email domain must both match), and they get an account on first
+sign-in. Without it, any verified Google account may sign in, and new accounts need
+`openSignup: true`. Accounts are matched by email among Google accounts only, so a password
+account that claims the same email is never taken over. To open a private beta to
+everyone, remove `allowedEmailDomains` and set `openSignup: true`.
+
 ## Upgrades and restarts
 
 * `systemctl restart shipd` does not stop sandboxes. `shipd.service` uses

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ship(1): sandboxes for AI agents</title>
+<meta name="description" content="Full Ubuntu microVMs for AI agents. Ready in 0.31 s, fork a running machine, stop to stop paying.">
+<link rel="stylesheet" href="/landing.css">
+</head>
+<body>
+<div class="sheet">
+<header class="runhead" aria-label="Page header">
+  <span>SHIP(1)</span><span class="hide-sm">Agent Sandbox Manual</span><span>SHIP(1)</span>
+</header>
+
+<nav class="topnav" aria-label="Site">
+  <a href="#synopsis">synopsis</a>
+  <a href="#benchmarks">benchmarks</a>
+  <a href="#pricing">pricing</a>
+  <a href="/docs">docs</a>
+  <a href="/signin" class="js-account">sign in</a>
+</nav>
+
+<main>
+<section aria-labelledby="name">
+<h2 id="name">NAME</h2>
+<p class="indent">ship - full Linux machines for AI agents, ready in 0.31 seconds</p>
+</section>
+
+<pre class="art" aria-hidden="true">
+                                         |
+                                        _|_
+               [sb][sb][sb]            |o o|
+          [sb][sb][sb][sb][sb]         |___|
+     [sb][sb][sb][sb][sb][sb][sb]      |   |__
+ ____[sb][sb][sb][sb][sb][sb][sb][sb]__|______|___
+ \                                               /
+  \   o    o    o    o    o    o    o    o      /
+   \___________________________________________/
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  ~~~~        ~~~~~~~~        ~~~~~        ~~~~~~
+</pre>
+
+<pre class="tty" id="tty" aria-label="Example session">
+<span class="ps">$</span> ship new
+<b>ready</b>  sb_k3f9q2                         <b>0.31 s</b>
+<span class="ps">$</span> ship exec sb_k3f9q2 -- python3 -c 'print(6*7)'
+42                                        <b>36 ms</b>
+<span class="ps">$</span> ship fork sb_k3f9q2
+<b>ready</b>  sb_m81xa0, memory kept            <b>1.27 s</b>
+<span class="ps">$</span> ship stop sb_k3f9q2
+stopped, billing paused                  <b>0.67 s</b>
+<span class="ps">$</span> <span class="cursor">_</span></pre>
+
+<section aria-labelledby="synopsis">
+<h2 id="synopsis">SYNOPSIS</h2>
+<pre class="indent">
+ship new    [--type default] [--from snapshot]
+ship exec   id -- command
+ship fork   id [--count n]
+ship stop   id        ship resume id
+ship ssh    id        ship mcp
+</pre>
+</section>
+
+<section aria-labelledby="description">
+<h2 id="description">DESCRIPTION</h2>
+<div class="indent prose">
+<p>Every sandbox is a whole Ubuntu 24.04 machine in its own KVM microVM: root, systemd,
+Docker, SSH, a desktop and its own network policy. Agents get a real computer, not a
+container that breaks the first time they run <code>apt</code>.</p>
+<p>New sandboxes are copies of a machine that has already booted, so they are ready in
+a third of a second. A running sandbox can be forked with its memory and processes. A
+stopped one costs nothing and resumes in a tenth of a second.</p>
+<p>Drive it from the <code>ship</code> CLI, the Python and TypeScript SDKs, the REST
+API or MCP. The API has the same shape as Boat's v1 API, so an existing integration
+switches by changing its base URL.</p>
+</div>
+</section>
+
+<section aria-labelledby="benchmarks">
+<h2 id="benchmarks">BENCHMARKS</h2>
+<p class="indent prose">Ship and Boat, run at the same time from a client in Paris,
+median of 3 runs. Shorter is faster.</p>
+<pre class="indent bars" aria-label="Benchmark: seconds, Ship against Boat">
+create        ship <i>############</i>                0.31 s
+              boat ..........................  0.69 s
+resume        ship <i>######</i>                      0.11 s
+              boat ..........................  0.51 s
+stop          ship <i>###</i>                         0.67 s
+              boat ..........................  6.63 s
+cpu, 1 thread ship <i>#############</i>               0.82 s
+              boat ..........................  1.67 s
+npm install   ship <i>################</i>            6.06 s
+              boat ..........................  9.98 s
+agent job     ship <i>###############</i>             8.30 s
+              boat .......................... 14.00 s
+</pre>
+<p class="indent prose">Ship was faster on 16 of 18 measures; the other two tied.
+<a href="/docs/benchmarks.md">Full results and method</a>.</p>
+</section>
+
+<section aria-labelledby="pricing">
+<h2 id="pricing">PRICING</h2>
+<pre class="indent" aria-label="Prices per machine type">
++---------+------+--------+--------+----------+
+| type    | vCPU | memory | disk   | per hour |
++---------+------+--------+--------+----------+
+| small   |    2 |   4 GB |  51 GB |   $0.015 |
+| default |    4 |   8 GB |  51 GB |   $0.030 |
+| large   |    8 |  16 GB | 111 GB |   $0.060 |
+| xlarge  |   16 |  32 GB | 251 GB |   $0.120 |
++---------+------+--------+--------+----------+
+</pre>
+<p class="indent prose">Billed per second while running. Stopped sandboxes are free.
+Pro is $10 a month with 200 hours of <code>default</code> included.</p>
+</section>
+
+<section aria-labelledby="access">
+<h2 id="access">ACCESS</h2>
+<div class="indent prose">
+<p class="js-access">Ship is in private beta. Sign in with your Google account.</p>
+<p><a class="key js-signin" href="/signin">[ Sign in with Google ]</a></p>
+</div>
+</section>
+
+<section aria-labelledby="see-also">
+<h2 id="see-also">SEE ALSO</h2>
+<p class="indent"><a href="/docs">docs</a>, <a href="/llms.txt">llms.txt</a>, <a href="/docs/benchmarks.md">benchmarks</a>, <a href="/docs/pricing.md">pricing</a>, <a href="https://github.com/VishiATChoudhary/ship">source</a></p>
+</section>
+</main>
+
+<footer class="runhead">
+  <span>Ship</span><span class="hide-sm">November 2026</span><span>SHIP(1)</span>
+</footer>
+</div>
+<script src="/landing.js"></script>
+</body>
+</html>
