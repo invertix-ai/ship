@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // Exec runs a command and waits for it (sync mode, timeoutSeconds default 30, max 600).

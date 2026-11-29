@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // UsageRecord is one proxied request. Stores aggregate it per sandbox, UTC day, credential

@@ -9,10 +9,10 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/VishiATChoudhary/ship/internal/agentclient"
-	"github.com/VishiATChoudhary/ship/internal/core"
-	"github.com/VishiATChoudhary/ship/internal/store"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/agentclient"
+	"github.com/invertix-ai/ship/internal/core"
+	"github.com/invertix-ai/ship/internal/store"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // agentFor resolves a sandbox for exec-type actions and returns a live agent client.

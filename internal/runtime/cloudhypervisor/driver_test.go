@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/VishiATChoudhary/ship/internal/netpol"
-	"github.com/VishiATChoudhary/ship/internal/runtime"
-	"github.com/VishiATChoudhary/ship/internal/storage"
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/internal/netpol"
+	"github.com/invertix-ai/ship/internal/runtime"
+	"github.com/invertix-ai/ship/internal/storage"
+	"github.com/invertix-ai/ship/pkg/agentapi"
 )
 
 func TestBuildArgs(t *testing.T) {

@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/VishiATChoudhary/ship/internal/runtime"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/runtime"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // fakeRunner answers docker invocations from a handler and records them.

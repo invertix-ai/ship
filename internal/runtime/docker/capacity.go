@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/VishiATChoudhary/ship/internal/runtime"
+	"github.com/invertix-ai/ship/internal/runtime"
 )
 
 // Capacity reports host CPU and memory from `docker info` minus what running sandboxes

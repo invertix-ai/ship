@@ -14,7 +14,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // TestClientsEndToEnd drives a real sandbox through the clients: the PTY WebSocket, a real

@@ -9,7 +9,7 @@ systemd, SSH and a desktop, that you can stop, resume and fork.
 
 Setup (do this once):
 1. Read https://api.ship.example/llms.txt for the full docs index. Every page is Markdown.
-2. Install the CLI: `go install github.com/VishiATChoudhary/ship/cmd/ship@latest`
+2. Install the CLI: `go install github.com/invertix-ai/ship/cmd/ship@latest`
    (needs Go 1.26+; or build it from a checkout with `go build -o ~/.local/bin/ship ./cmd/ship`).
 3. Sign in: `export SHIP_API_URL=https://api.ship.example` then `ship login`.
    If you have no key, `ship login` prints a claim URL: show it to me, I approve it, and the

@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/config"
-	"github.com/VishiATChoudhary/ship/internal/runtime"
-	"github.com/VishiATChoudhary/ship/internal/store"
+	"github.com/invertix-ai/ship/internal/config"
+	"github.com/invertix-ai/ship/internal/runtime"
+	"github.com/invertix-ai/ship/internal/store"
 )
 
 type Options struct {

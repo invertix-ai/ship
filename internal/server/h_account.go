@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/core"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/core"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 var errNotImplemented = core.ErrNotImplemented

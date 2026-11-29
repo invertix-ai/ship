@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // ReadFile returns a file of up to 5 MiB. encoding: "" or utf8, or base64 for binary files.

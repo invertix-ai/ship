@@ -18,8 +18,8 @@ import (
 	"strconv"
 	"syscall"
 
-	"github.com/VishiATChoudhary/ship/internal/guest"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/guest"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 func main() {

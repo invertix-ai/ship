@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // runQuiet runs a command with a timeout, returning an error that includes its output.

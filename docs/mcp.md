@@ -158,7 +158,7 @@ sandbox after a 409).
 ## Embedding (Go)
 
 ```go
-import shipmcp "github.com/VishiATChoudhary/ship/internal/mcp"
+import shipmcp "github.com/invertix-ai/ship/internal/mcp"
 
 s := shipmcp.NewServer(client.New(apiURL, apiKey)) // *mcp.Server with every tool
 _ = shipmcp.ServeStdio(ctx, s)

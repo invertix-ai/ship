@@ -11,7 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // Host exposes a port of the sandbox on a URL (http) or a raw endpoint (tcp, udp).

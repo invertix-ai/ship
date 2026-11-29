@@ -12,7 +12,7 @@ import (
 
 	"github.com/mdlayher/vsock"
 
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/agentapi"
 )
 
 // ListenOptions selects transports. Listen is a comma list of "vsock", "tcp", or "auto"

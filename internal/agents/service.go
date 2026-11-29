@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // TurnContext is what the host supplies for each harness start.

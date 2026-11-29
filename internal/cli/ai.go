@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
-	"github.com/VishiATChoudhary/ship/pkg/client"
+	"github.com/invertix-ai/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/client"
 )
 
 func readAll(r io.Reader) ([]byte, error) { return io.ReadAll(r) }

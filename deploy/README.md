@@ -56,7 +56,7 @@ What you get:
 6. **Install Ship**:
 
    ```bash
-   git clone https://github.com/VishiATChoudhary/ship && cd ship
+   git clone https://github.com/invertix-ai/ship && cd ship
    # a mirror of two partitions:
    zpool create -o ashift=12 -o autotrim=on -O compression=lz4 -O atime=off \
      tank mirror /dev/nvme0n1p5 /dev/nvme1n1p5
@@ -64,7 +64,7 @@ What you get:
    ./deploy/install.sh --domain ship.example.com --email you@example.com \
      --dns-provider hetzner --dns-env HETZNER_API_TOKEN \
      --ipv6-prefix 2a01:4f8:abcd:1234::/64 \
-     --shipd-url https://github.com/VishiATChoudhary/ship/releases/latest/download/shipd-linux-amd64.tar.gz \
+     --shipd-url https://github.com/invertix-ai/ship/releases/latest/download/shipd-linux-amd64.tar.gz \
      --build-image
    ```
 

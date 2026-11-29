@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/agentapi"
 )
 
 // upgrade checks the Upgrade header, hijacks the connection and writes the 101 response.

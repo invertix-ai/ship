@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/agentclient"
-	"github.com/VishiATChoudhary/ship/internal/store"
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/agentclient"
+	"github.com/invertix-ai/ship/internal/store"
+	"github.com/invertix-ai/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // AgentService runs integrated coding agents (internal/agents). Core owns sandboxes and

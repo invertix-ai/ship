@@ -8,8 +8,8 @@ serves the protocol documented in `pkg/agentapi/agentapi.go`. shipd talks to it 
 
 ```sh
 # production guest binaries (static, no cgo)
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "-X github.com/VishiATChoudhary/ship/internal/guest.Version=$(git describe --always --dirty)" -o bin/ship-agent-linux-arm64 ./cmd/ship-agent
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-X github.com/VishiATChoudhary/ship/internal/guest.Version=$(git describe --always --dirty)" -o bin/ship-agent-linux-amd64 ./cmd/ship-agent
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "-X github.com/invertix-ai/ship/internal/guest.Version=$(git describe --always --dirty)" -o bin/ship-agent-linux-arm64 ./cmd/ship-agent
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-X github.com/invertix-ai/ship/internal/guest.Version=$(git describe --always --dirty)" -o bin/ship-agent-linux-amd64 ./cmd/ship-agent
 ```
 
 Install it as `/usr/local/bin/ship-agent`.

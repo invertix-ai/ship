@@ -5,9 +5,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/VishiATChoudhary/ship/internal/store"
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/store"
+	"github.com/invertix-ai/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // The desktop has two streams, both reached through the edge proxy on the sandbox's

@@ -13,7 +13,7 @@ import (
 
 	"github.com/creack/pty"
 
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/agentapi"
 )
 
 // handlePTY runs a login shell (or bash -lc cmd) on a pseudo terminal and exchanges

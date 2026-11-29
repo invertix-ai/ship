@@ -1,6 +1,6 @@
 [Unit]
 Description=Ship control plane and node runtime
-Documentation=https://github.com/VishiATChoudhary/ship
+Documentation=https://github.com/invertix-ai/ship
 After=network-online.target zfs.target nftables.service
 Wants=network-online.target
 

@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/core"
-	"github.com/VishiATChoudhary/ship/internal/store"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/core"
+	"github.com/invertix-ai/ship/internal/store"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // Routes in this file are implemented by core.AgentService and core.CredentialService

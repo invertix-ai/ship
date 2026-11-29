@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/agentclient"
-	"github.com/VishiATChoudhary/ship/internal/runtime"
-	"github.com/VishiATChoudhary/ship/internal/store"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/agentclient"
+	"github.com/invertix-ai/ship/internal/runtime"
+	"github.com/invertix-ai/ship/internal/store"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 type bootMode int

@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/agentapi"
 )
 
 // Version is set by the linker (-ldflags "-X .../internal/guest.Version=...").

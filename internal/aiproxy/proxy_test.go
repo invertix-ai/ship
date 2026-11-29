@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/credentials"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/credentials"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 type fixture struct {

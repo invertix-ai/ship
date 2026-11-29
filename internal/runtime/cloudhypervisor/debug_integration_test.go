@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/runtime"
+	"github.com/invertix-ai/ship/internal/runtime"
 )
 
 // TestIntegrationDebugStart boots one VM and leaves it running (SHIP_CH_DEBUG=1).

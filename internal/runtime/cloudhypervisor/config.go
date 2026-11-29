@@ -21,7 +21,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/VishiATChoudhary/ship/internal/netpol"
+	"github.com/invertix-ai/ship/internal/netpol"
 )
 
 // Config is the "cloudhypervisor" section of shipd.yaml.

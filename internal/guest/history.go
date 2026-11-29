@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // cmdRecord is the persisted form of one command: the public record plus what the agent

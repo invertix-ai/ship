@@ -10,9 +10,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/VishiATChoudhary/ship/internal/core/coretest"
-	"github.com/VishiATChoudhary/ship/internal/telemetry"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/core/coretest"
+	"github.com/invertix-ai/ship/internal/telemetry"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 func TestExport(t *testing.T) {

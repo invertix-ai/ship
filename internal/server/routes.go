@@ -4,10 +4,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 
-	"github.com/VishiATChoudhary/ship/internal/core"
-	"github.com/VishiATChoudhary/ship/internal/mcp"
+	"github.com/invertix-ai/ship/internal/core"
+	"github.com/invertix-ai/ship/internal/mcp"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 func (s *Server) routes() {

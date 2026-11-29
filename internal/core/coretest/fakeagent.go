@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // FakeAgent speaks enough of the agentapi protocol for core and server tests. Commands

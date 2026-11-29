@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/agentapi"
 )
 
 // DesktopStartStream starts the desktop and its streams (Selkies and noVNC) and reports

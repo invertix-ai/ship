@@ -19,14 +19,14 @@ import (
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 
-	"github.com/VishiATChoudhary/ship/internal/config"
-	"github.com/VishiATChoudhary/ship/internal/core"
-	"github.com/VishiATChoudhary/ship/internal/core/wire"
-	"github.com/VishiATChoudhary/ship/internal/server"
-	"github.com/VishiATChoudhary/ship/internal/store"
-	"github.com/VishiATChoudhary/ship/internal/telemetry"
-	"github.com/VishiATChoudhary/ship/internal/webhooks"
-	"github.com/VishiATChoudhary/ship/web"
+	"github.com/invertix-ai/ship/internal/config"
+	"github.com/invertix-ai/ship/internal/core"
+	"github.com/invertix-ai/ship/internal/core/wire"
+	"github.com/invertix-ai/ship/internal/server"
+	"github.com/invertix-ai/ship/internal/store"
+	"github.com/invertix-ai/ship/internal/telemetry"
+	"github.com/invertix-ai/ship/internal/webhooks"
+	"github.com/invertix-ai/ship/web"
 )
 
 // version is set with -ldflags "-X main.version=..."

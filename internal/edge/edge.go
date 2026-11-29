@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/core"
-	"github.com/VishiATChoudhary/ship/internal/store"
+	"github.com/invertix-ai/ship/internal/core"
+	"github.com/invertix-ai/ship/internal/store"
 )
 
 const (

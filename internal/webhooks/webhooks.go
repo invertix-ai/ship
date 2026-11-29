@@ -23,8 +23,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/store"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/store"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // Backoff is the wait before attempt n+1 (n starts at 1).

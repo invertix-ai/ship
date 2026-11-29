@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
-	"github.com/VishiATChoudhary/ship/pkg/client"
+	"github.com/invertix-ai/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/client"
 )
 
 func str(p *string) string {

@@ -3,8 +3,8 @@ package agents
 import (
 	"context"
 
-	"github.com/VishiATChoudhary/ship/internal/agentclient"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/agentclient"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // ClientGuest adapts *agentclient.Client to Guest.

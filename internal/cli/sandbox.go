@@ -12,8 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
-	"github.com/VishiATChoudhary/ship/pkg/client"
+	"github.com/invertix-ai/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/client"
 )
 
 // sandboxEvent is one JSON line of `ship new` and `ship fork`.

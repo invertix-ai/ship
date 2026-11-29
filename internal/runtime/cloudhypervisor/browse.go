@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/storage"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/storage"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 var errNotFound = errors.New("not found")

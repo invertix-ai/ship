@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // ControlPlane calls the Ship API from inside a sandbox with the sandbox-bound key.

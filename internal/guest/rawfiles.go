@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // handleRawGet streams a file, or a directory as an uncompressed tar of its contents.

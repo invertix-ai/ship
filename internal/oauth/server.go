@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // Sessions finds the signed-in Ship user of a browser request (the dashboard session).

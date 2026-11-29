@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/agentapi"
 )
 
 // handleReidentify gives a guest restored from another machine's memory (live fork) its

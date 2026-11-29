@@ -6,8 +6,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/store"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/store"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 func (c *Core) openUsage(ctx context.Context, sb *store.Sandbox) {

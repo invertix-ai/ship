@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/VishiATChoudhary/ship/internal/credentials"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/credentials"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 func parseAll(p Parser, lines ...string) []Out {

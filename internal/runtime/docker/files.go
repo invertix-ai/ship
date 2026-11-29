@@ -13,8 +13,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/VishiATChoudhary/ship/internal/runtime"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/runtime"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // tempContainer creates a stopped helper container from a snapshot image so its files can

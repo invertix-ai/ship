@@ -6,7 +6,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // ExitTimedOut is the exit code RunCommand returns when the command hit its timeout.

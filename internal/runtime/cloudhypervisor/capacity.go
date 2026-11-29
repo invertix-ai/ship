@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/VishiATChoudhary/ship/internal/runtime"
+	"github.com/invertix-ai/ship/internal/runtime"
 )
 
 // hostInfo is what capacity is computed from.

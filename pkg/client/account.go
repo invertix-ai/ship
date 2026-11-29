@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // Me returns the caller, its active org and the key in use.

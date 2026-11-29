@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // Egress and inbound modes (api.NetworkPolicy.Mode / .Inbound).

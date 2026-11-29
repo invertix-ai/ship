@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/config"
-	"github.com/VishiATChoudhary/ship/internal/core"
-	"github.com/VishiATChoudhary/ship/internal/core/coretest"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/config"
+	"github.com/invertix-ai/ship/internal/core"
+	"github.com/invertix-ai/ship/internal/core/coretest"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 func create(t *testing.T, e *coretest.Env, req api.CreateSandboxRequest) string {

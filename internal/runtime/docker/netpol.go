@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // Network policy (best effort). Rules live in an nftables table "inet ship" inside the

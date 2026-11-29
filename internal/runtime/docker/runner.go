@@ -9,7 +9,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/VishiATChoudhary/ship/internal/runtime"
+	"github.com/invertix-ai/ship/internal/runtime"
 )
 
 // Runner executes one docker CLI invocation. Every docker call made by the driver goes

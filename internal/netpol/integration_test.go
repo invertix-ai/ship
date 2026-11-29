@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // TestNFTSyntax checks a ruleset covering every mode with `nft -c` (needs root and nft).

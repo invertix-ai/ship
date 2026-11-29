@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 func newSvc(t *testing.T) (*Service, *MemStore) {

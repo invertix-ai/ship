@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // Version is sent in the User-Agent header.

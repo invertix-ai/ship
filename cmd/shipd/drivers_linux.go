@@ -8,9 +8,9 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/VishiATChoudhary/ship/internal/config"
-	"github.com/VishiATChoudhary/ship/internal/runtime"
-	"github.com/VishiATChoudhary/ship/internal/runtime/cloudhypervisor"
+	"github.com/invertix-ai/ship/internal/config"
+	"github.com/invertix-ai/ship/internal/runtime"
+	"github.com/invertix-ai/ship/internal/runtime/cloudhypervisor"
 )
 
 func newCloudHypervisor(ctx context.Context, cfg *config.Config, log *slog.Logger) (runtime.Driver, error) {

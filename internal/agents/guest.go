@@ -3,7 +3,7 @@ package agents
 import (
 	"context"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // Guest is the narrow slice of the guest agent client (internal/agentclient) that harness

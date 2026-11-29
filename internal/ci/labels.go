@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // LabelSpec is what a job's runs-on labels ask for.

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // DefaultProfileName is the name of the profile every owner gets.

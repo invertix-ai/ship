@@ -2,7 +2,7 @@
 
 Several builders edit this repo at the same time. Follow these rules exactly.
 
-1. Repo: /Users/vishi/.synapse/workspaces/ship. Go module `github.com/VishiATChoudhary/ship`, Go 1.26.
+1. Repo: /Users/vishi/.synapse/workspaces/ship. Go module `github.com/invertix-ai/ship`, Go 1.26.
    Read ARCHITECTURE.md, pkg/api (public REST types, endpoint list in comments),
    pkg/agentapi (guest agent protocol) and internal/runtime/driver.go (driver interface) first.
 2. Only create or edit files inside the directories you own (given in your task). Never edit

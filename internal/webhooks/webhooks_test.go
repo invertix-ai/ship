@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/store"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/store"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 func TestSignVerify(t *testing.T) {

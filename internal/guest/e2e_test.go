@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/agentclient"
-	"github.com/VishiATChoudhary/ship/internal/guest"
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/agentclient"
+	"github.com/invertix-ai/ship/internal/guest"
+	"github.com/invertix-ai/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 const token = "test-token"

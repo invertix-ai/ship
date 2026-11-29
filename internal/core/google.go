@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/store"
+	"github.com/invertix-ai/ship/internal/store"
 )
 
 // GoogleIdentity is a verified identity from "Sign in with Google" (an ID token received

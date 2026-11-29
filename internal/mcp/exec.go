@@ -7,8 +7,8 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
-	"github.com/VishiATChoudhary/ship/pkg/client"
+	"github.com/invertix-ai/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/client"
 )
 
 // maxOutput bounds the stdout/stderr returned to the model (the tail is kept).

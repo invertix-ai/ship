@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // maxLogBytes caps the log file of a sync or stream command (detached commands write

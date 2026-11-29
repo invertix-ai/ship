@@ -8,9 +8,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/VishiATChoudhary/ship/internal/runtime"
-	"github.com/VishiATChoudhary/ship/internal/storage"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/runtime"
+	"github.com/invertix-ai/ship/internal/storage"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 func toRef(s storage.SnapshotInfo) runtime.SnapshotRef {

@@ -8,12 +8,12 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/VishiATChoudhary/ship/internal/config"
-	"github.com/VishiATChoudhary/ship/internal/core"
-	"github.com/VishiATChoudhary/ship/internal/core/coretest"
-	"github.com/VishiATChoudhary/ship/internal/core/wire"
-	"github.com/VishiATChoudhary/ship/internal/runtime"
-	"github.com/VishiATChoudhary/ship/internal/runtime/docker"
+	"github.com/invertix-ai/ship/internal/config"
+	"github.com/invertix-ai/ship/internal/core"
+	"github.com/invertix-ai/ship/internal/core/coretest"
+	"github.com/invertix-ai/ship/internal/core/wire"
+	"github.com/invertix-ai/ship/internal/runtime"
+	"github.com/invertix-ai/ship/internal/runtime/docker"
 )
 
 func newDriver(ctx context.Context, cfg *config.Config, log *slog.Logger) (runtime.Driver, error) {

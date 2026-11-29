@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/agentapi"
 )
 
 func TestSanitizeAncestors(t *testing.T) {

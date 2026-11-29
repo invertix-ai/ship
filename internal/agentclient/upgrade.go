@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/agentapi"
 )
 
 // upgradedConn reads through the bufio.Reader used for the handshake so no bytes are lost.

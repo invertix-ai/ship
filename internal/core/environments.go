@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/VishiATChoudhary/ship/internal/store"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/store"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 func (c *Core) envContents(e *store.Environment) string {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync"
 
-	"github.com/VishiATChoudhary/ship/internal/store"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/store"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // bus fans out new events to followers (GET /events?follow=1).

@@ -24,8 +24,8 @@ harbor = ["harbor>=0.20"]
 dev = ["pytest>=7", "pytest-asyncio>=0.21"]
 
 [project.urls]
-Homepage = "https://github.com/VishiATChoudhary/ship"
-Source = "https://github.com/VishiATChoudhary/ship/tree/main/sdk/python"
+Homepage = "https://github.com/invertix-ai/ship"
+Source = "https://github.com/invertix-ai/ship/tree/main/sdk/python"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ship_sdk"]

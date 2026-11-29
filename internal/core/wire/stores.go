@@ -11,12 +11,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/VishiATChoudhary/ship/internal/agents"
-	"github.com/VishiATChoudhary/ship/internal/aiproxy"
-	"github.com/VishiATChoudhary/ship/internal/core"
-	"github.com/VishiATChoudhary/ship/internal/credentials"
-	"github.com/VishiATChoudhary/ship/internal/store"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/agents"
+	"github.com/invertix-ai/ship/internal/aiproxy"
+	"github.com/invertix-ai/ship/internal/core"
+	"github.com/invertix-ai/ship/internal/credentials"
+	"github.com/invertix-ai/ship/internal/store"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 const (

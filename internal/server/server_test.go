@@ -17,9 +17,9 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/VishiATChoudhary/ship/internal/core/coretest"
-	"github.com/VishiATChoudhary/ship/internal/server"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/core/coretest"
+	"github.com/invertix-ai/ship/internal/server"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 type client struct {

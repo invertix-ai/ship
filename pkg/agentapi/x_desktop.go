@@ -1,6 +1,6 @@
 package agentapi
 
-import "github.com/VishiATChoudhary/ship/pkg/api"
+import "github.com/invertix-ai/ship/pkg/api"
 
 // Desktop stream kinds (see api.DesktopStreamRequest).
 const (

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/agentapi"
 )
 
 // The low-latency desktop stream is Selkies (H.264 over one WebSocket port, see

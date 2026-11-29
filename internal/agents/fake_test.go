@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // fakeProc is a simulated harness process driven by a script goroutine.

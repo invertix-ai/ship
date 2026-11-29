@@ -3,7 +3,7 @@ package core_test
 import (
 	"errors"
 
-	"github.com/VishiATChoudhary/ship/internal/store"
+	"github.com/invertix-ai/ship/internal/store"
 )
 
 var errFake = errors.New("fake start failure")

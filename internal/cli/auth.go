@@ -11,8 +11,8 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
-	"github.com/VishiATChoudhary/ship/pkg/client"
+	"github.com/invertix-ai/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/client"
 )
 
 func (a *App) cmdLogin() *cobra.Command {

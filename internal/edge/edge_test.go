@@ -3,9 +3,9 @@ package edge_test
 import (
 	"testing"
 
-	"github.com/VishiATChoudhary/ship/internal/config"
-	"github.com/VishiATChoudhary/ship/internal/core/coretest"
-	"github.com/VishiATChoudhary/ship/internal/edge"
+	"github.com/invertix-ai/ship/internal/config"
+	"github.com/invertix-ai/ship/internal/core/coretest"
+	"github.com/invertix-ai/ship/internal/edge"
 )
 
 func TestParse(t *testing.T) {

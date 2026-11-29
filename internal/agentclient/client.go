@@ -15,8 +15,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // DialFunc opens a new stream to the agent (vsock, TCP, ...).

@@ -50,7 +50,7 @@ Cheapest fit (Nov 2026): a Hetzner EX44 (EUR 59/month, 20 threads, 64 GB, 2x NVM
 [deploy/README.md](deploy/README.md):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/VishiATChoudhary/ship/main/deploy/install.sh | sudo bash -s -- \
+curl -fsSL https://raw.githubusercontent.com/invertix-ai/ship/main/deploy/install.sh | sudo bash -s -- \
   --domain ship.example.com --zfs-device /dev/nvme1n1 --build-image
 ```
 

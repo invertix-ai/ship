@@ -7,7 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/VishiATChoudhary/ship/internal/cli"
+	"github.com/invertix-ai/ship/internal/cli"
 )
 
 // version is set at build time: -ldflags "-X main.version=v1.2.3".

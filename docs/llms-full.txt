@@ -11,7 +11,7 @@ systemd, SSH and a desktop, that you can stop, resume and fork.
 
 Setup (do this once):
 1. Read https://api.ship.example/llms.txt for the full docs index. Every page is Markdown.
-2. Install the CLI: `go install github.com/VishiATChoudhary/ship/cmd/ship@latest`
+2. Install the CLI: `go install github.com/invertix-ai/ship/cmd/ship@latest`
    (needs Go 1.26+; or build it from a checkout with `go build -o ~/.local/bin/ship ./cmd/ship`).
 3. Sign in: `export SHIP_API_URL=https://api.ship.example` then `ship login`.
    If you have no key, `ship login` prints a claim URL: show it to me, I approve it, and the
@@ -123,7 +123,7 @@ mirrors a REST call in `pkg/api`, and every command's `--help` has examples.
 ## Install
 
 ```bash
-go install github.com/VishiATChoudhary/ship/cmd/ship@latest
+go install github.com/invertix-ai/ship/cmd/ship@latest
 # or from a checkout
 go build -o ~/.local/bin/ship ./cmd/ship
 ```
@@ -474,7 +474,7 @@ sandbox after a 409).
 ## Embedding (Go)
 
 ```go
-import shipmcp "github.com/VishiATChoudhary/ship/internal/mcp"
+import shipmcp "github.com/invertix-ai/ship/internal/mcp"
 
 s := shipmcp.NewServer(client.New(apiURL, apiKey)) // *mcp.Server with every tool
 _ = shipmcp.ServeStdio(ctx, s)
@@ -637,7 +637,7 @@ What you get:
 6. **Install Ship**:
 
    ```bash
-   git clone https://github.com/VishiATChoudhary/ship && cd ship
+   git clone https://github.com/invertix-ai/ship && cd ship
    # a mirror of two partitions:
    zpool create -o ashift=12 -o autotrim=on -O compression=lz4 -O atime=off \
      tank mirror /dev/nvme0n1p5 /dev/nvme1n1p5
@@ -645,7 +645,7 @@ What you get:
    ./deploy/install.sh --domain ship.example.com --email you@example.com \
      --dns-provider hetzner --dns-env HETZNER_API_TOKEN \
      --ipv6-prefix 2a01:4f8:abcd:1234::/64 \
-     --shipd-url https://github.com/VishiATChoudhary/ship/releases/latest/download/shipd-linux-amd64.tar.gz \
+     --shipd-url https://github.com/invertix-ai/ship/releases/latest/download/shipd-linux-amd64.tar.gz \
      --build-image
    ```
 
@@ -1124,8 +1124,8 @@ serves the protocol documented in `pkg/agentapi/agentapi.go`. shipd talks to it 
 
 ```sh
 # production guest binaries (static, no cgo)
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "-X github.com/VishiATChoudhary/ship/internal/guest.Version=$(git describe --always --dirty)" -o bin/ship-agent-linux-arm64 ./cmd/ship-agent
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-X github.com/VishiATChoudhary/ship/internal/guest.Version=$(git describe --always --dirty)" -o bin/ship-agent-linux-amd64 ./cmd/ship-agent
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags "-X github.com/invertix-ai/ship/internal/guest.Version=$(git describe --always --dirty)" -o bin/ship-agent-linux-arm64 ./cmd/ship-agent
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-X github.com/invertix-ai/ship/internal/guest.Version=$(git describe --always --dirty)" -o bin/ship-agent-linux-amd64 ./cmd/ship-agent
 ```
 
 Install it as `/usr/local/bin/ship-agent`.

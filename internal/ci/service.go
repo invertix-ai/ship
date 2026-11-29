@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // Sandboxes is how CI creates and drives sandboxes. The server implements it.

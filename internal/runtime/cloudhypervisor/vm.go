@@ -13,9 +13,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/netpol"
-	"github.com/VishiATChoudhary/ship/internal/runtime"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/netpol"
+	"github.com/invertix-ai/ship/internal/runtime"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // vmState is persisted as state.json in the sandbox directory.

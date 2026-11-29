@@ -1,4 +1,4 @@
-module github.com/VishiATChoudhary/ship
+module github.com/invertix-ai/ship
 
 go 1.26.0
 

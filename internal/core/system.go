@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/store"
+	"github.com/invertix-ai/ship/internal/store"
 )
 
 // Calls for integrations that act on behalf of an org or user without an incoming request

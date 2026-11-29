@@ -10,10 +10,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/VishiATChoudhary/ship/internal/core"
-	"github.com/VishiATChoudhary/ship/internal/oauth"
-	"github.com/VishiATChoudhary/ship/internal/server"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/core"
+	"github.com/invertix-ai/ship/internal/oauth"
+	"github.com/invertix-ai/ship/internal/server"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // ---------- oauth.Store ----------

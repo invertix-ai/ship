@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // DesktopStream starts the desktop and returns the URL of the chosen stream: Selkies

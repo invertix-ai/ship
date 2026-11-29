@@ -6,7 +6,7 @@ mirrors a REST call in `pkg/api`, and every command's `--help` has examples.
 ## Install
 
 ```bash
-go install github.com/VishiATChoudhary/ship/cmd/ship@latest
+go install github.com/invertix-ai/ship/cmd/ship@latest
 # or from a checkout
 go build -o ~/.local/bin/ship ./cmd/ship
 ```

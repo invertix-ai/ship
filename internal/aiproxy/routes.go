@@ -4,7 +4,7 @@
 // meters token usage.
 package aiproxy
 
-import "github.com/VishiATChoudhary/ship/internal/credentials"
+import "github.com/invertix-ai/ship/internal/credentials"
 
 // AuthStyle is how a real credential is put on the upstream request.
 type AuthStyle int

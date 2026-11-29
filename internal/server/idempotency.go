@@ -8,7 +8,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/VishiATChoudhary/ship/internal/core"
+	"github.com/invertix-ai/ship/internal/core"
 )
 
 // idempotent makes a create endpoint safe to retry with an Idempotency-Key header: the first

@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // Prompt queues a prompt for the integrated coding agent of the sandbox.

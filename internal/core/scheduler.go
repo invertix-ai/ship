@@ -6,7 +6,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/VishiATChoudhary/ship/internal/runtime"
+	"github.com/invertix-ai/ship/internal/runtime"
 )
 
 // Node is one machine host. LocalNode wraps an in-process runtime.Driver; a remote node can

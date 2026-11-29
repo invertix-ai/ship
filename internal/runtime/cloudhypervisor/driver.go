@@ -15,11 +15,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/netpol"
-	"github.com/VishiATChoudhary/ship/internal/runtime"
-	"github.com/VishiATChoudhary/ship/internal/storage"
-	"github.com/VishiATChoudhary/ship/pkg/agentapi"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/netpol"
+	"github.com/invertix-ai/ship/internal/runtime"
+	"github.com/invertix-ai/ship/internal/storage"
+	"github.com/invertix-ai/ship/pkg/agentapi"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // cmdRunner runs host commands (mkfs.ext4). storage.ExecRunner satisfies it.

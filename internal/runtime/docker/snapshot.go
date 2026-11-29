@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/runtime"
+	"github.com/invertix-ai/ship/internal/runtime"
 )
 
 // Snapshot commits the container to ship-snap:<id>-<unixnano>. When the image would get too

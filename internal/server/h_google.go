@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/internal/core"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/core"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // "Sign in with Google" (OpenID Connect authorization code flow).

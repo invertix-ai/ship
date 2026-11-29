@@ -3,7 +3,7 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	shipmcp "github.com/VishiATChoudhary/ship/internal/mcp"
+	shipmcp "github.com/invertix-ai/ship/internal/mcp"
 )
 
 func (a *App) cmdMCP() *cobra.Command {

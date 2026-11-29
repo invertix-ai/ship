@@ -53,7 +53,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 type shipd struct {

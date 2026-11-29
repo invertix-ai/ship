@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/VishiATChoudhary/ship/internal/store"
+	"github.com/invertix-ai/ship/internal/store"
 )
 
 // kvDocs stores JSON records of type T in one namespace of the store kv table. Lookups

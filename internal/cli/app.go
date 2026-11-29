@@ -21,7 +21,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/VishiATChoudhary/ship/pkg/client"
+	"github.com/invertix-ai/ship/pkg/client"
 )
 
 // DefaultAPIURL is used when neither --api-url, SHIP_API_URL nor the config set one.

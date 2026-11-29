@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // CallOption tunes one call.

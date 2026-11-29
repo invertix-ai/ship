@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // Error is an API-mappable error for the management methods.

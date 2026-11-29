@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/VishiATChoudhary/ship/internal/aiproxy"
-	"github.com/VishiATChoudhary/ship/internal/credentials"
+	"github.com/invertix-ai/ship/internal/aiproxy"
+	"github.com/invertix-ai/ship/internal/credentials"
 )
 
 // CredentialSetup is how a sandbox gets AI credentials.

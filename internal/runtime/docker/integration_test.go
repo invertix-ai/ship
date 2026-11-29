@@ -4,8 +4,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/VishiATChoudhary/ship/internal/runtime"
-	"github.com/VishiATChoudhary/ship/internal/runtime/drivertest"
+	"github.com/invertix-ai/ship/internal/runtime"
+	"github.com/invertix-ai/ship/internal/runtime/drivertest"
 )
 
 // TestConformance runs the shared driver suite against the local Docker daemon.

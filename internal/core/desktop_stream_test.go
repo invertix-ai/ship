@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/VishiATChoudhary/ship/internal/core"
-	"github.com/VishiATChoudhary/ship/internal/core/coretest"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/core"
+	"github.com/invertix-ai/ship/internal/core/coretest"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 func hostedPorts(t *testing.T, e *coretest.Env, id string) map[int]string {

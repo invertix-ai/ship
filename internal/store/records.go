@@ -3,7 +3,7 @@ package store
 import (
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // User is an account. Every user has a personal org (PersonalOrgID).

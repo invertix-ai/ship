@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 // SnapshotListOptions pages snapshot lists.

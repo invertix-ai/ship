@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 func claudeScript(sid string, expectSteer bool) script {

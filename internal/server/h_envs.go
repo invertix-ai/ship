@@ -3,9 +3,9 @@ package server
 import (
 	"net/http"
 
-	"github.com/VishiATChoudhary/ship/internal/core"
-	"github.com/VishiATChoudhary/ship/internal/store"
-	"github.com/VishiATChoudhary/ship/pkg/api"
+	"github.com/invertix-ai/ship/internal/core"
+	"github.com/invertix-ai/ship/internal/store"
+	"github.com/invertix-ai/ship/pkg/api"
 )
 
 func (s *Server) envResponse(w http.ResponseWriter, status int, typ string, e *store.Environment) {
