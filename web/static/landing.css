@@ -1,65 +1,37 @@
-/* ship(1): a man page on green-bar line-printer paper. Everything sits on a 1.5rem
-   baseline so the green bars (3 lines each) line up with the text. */
-:root {
-  --paper: #fafbf6;
-  --bar: #e3eedc;
-  --ink: #1e2b4a;
-  --faded: #5c6b86;
-  --red: #b0281f;
-  --line: 1.5rem;
-  --mono: "JetBrains Mono", "IBM Plex Mono", "SF Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
-}
 * { box-sizing: border-box; }
-html { font-size: 15px; background: #c9cfc4; }
-@media (max-width: 720px) { html { font-size: 12px; } }
-@media (max-width: 420px) { html { font-size: 10.5px; } }
-body { margin: 0; color: var(--ink); font: 400 1rem/var(--line) var(--mono); }
-
-.sheet {
-  max-width: calc(84ch + 8rem);
-  margin: 0 auto;
-  padding: var(--line) 4rem calc(var(--line) * 2);
-  background:
-    radial-gradient(circle at 1.6rem calc(var(--line) / 2), #c9cfc4 0.42rem, transparent 0.46rem) left top / 3.2rem var(--line) repeat-y,
-    radial-gradient(circle at 1.6rem calc(var(--line) / 2), #c9cfc4 0.42rem, transparent 0.46rem) right top / 3.2rem var(--line) repeat-y,
-    repeating-linear-gradient(to bottom, var(--bar) 0 calc(var(--line) * 3), var(--paper) calc(var(--line) * 3) calc(var(--line) * 6));
-  min-height: 100vh;
+html { background: #fff; color: #000; }
+body {
+  margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+  font: 400 17px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Helvetica, Arial, sans-serif;
 }
-@media (max-width: 720px) { .sheet { padding-left: 3.6rem; padding-right: 3.6rem; } }
+a { color: inherit; }
+a:focus-visible, button:focus-visible { outline: 2px solid #000; outline-offset: 3px; }
 
-.runhead { display: flex; justify-content: space-between; height: var(--line); }
-footer.runhead { margin-top: calc(var(--line) * 2); }
+.bar { display: flex; align-items: center; justify-content: space-between; padding: 20px 28px; }
+.logo { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 600; font-size: 18px; letter-spacing: -0.01em; }
+.dim { color: #777; }
+.signin { text-decoration: none; font-size: 15px; }
+.signin:hover { text-decoration: underline; }
 
-.topnav { display: flex; flex-wrap: wrap; gap: 0 2ch; margin: var(--line) 0; }
-.topnav a::before { content: "["; color: var(--faded); }
-.topnav a::after { content: "]"; color: var(--faded); }
+.hero { flex: 1; width: 100%; max-width: 760px; margin: 0 auto; padding: 9vh 28px 48px; }
+h1 { font-size: clamp(44px, 8vw, 88px); line-height: 1; letter-spacing: -0.045em; font-weight: 700; margin: 0 0 24px; }
+.sub { font-size: 19px; color: #444; margin: 0 0 40px; max-width: 34em; }
 
-a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
-a:hover { color: var(--red); }
-a:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; text-decoration: none; }
-
-h2 { font: 700 1rem/var(--line) var(--mono); margin: var(--line) 0 0; }
-p { margin: 0 0 var(--line); }
-pre { font: inherit; margin: 0 0 var(--line); overflow-x: auto; }
-code { font: inherit; font-weight: 700; }
-.indent { padding-left: 4ch; }
-.prose { max-width: 78ch; }
-
-.art { margin-top: var(--line); }
-.tty { padding: 0 0 0 4ch; }
-.tty b, .bars i { color: var(--red); font-weight: 700; font-style: normal; }
-.tty .ps { color: var(--faded); }
-.tty .line { visibility: hidden; }
-.tty .line.on { visibility: visible; }
-.cursor { animation: blink 1.1s steps(1) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
-
-.key { font-weight: 700; text-decoration: none; }
-.key:hover { text-decoration: underline; }
-
-@media (max-width: 560px) { .hide-sm { display: none; } }
-@media (prefers-reduced-motion: reduce) {
-  .cursor { animation: none; }
-  .tty .line { visibility: visible; }
+.prompt { border: 1.5px solid #000; border-radius: 10px; margin: 0 0 28px; overflow: hidden; }
+.prompt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 16px; border-bottom: 1.5px solid #000; font-size: 14px; color: #444; }
+.prompt pre { margin: 0; padding: 16px; font: 13.5px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+button {
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  background: #000; color: #fff; border: 0; border-radius: 6px; padding: 7px 14px;
 }
-@media (max-width: 720px) { .indent, .tty { padding-left: 2ch; } }
+
+.cta {
+  display: inline-block; background: #000; color: #fff; text-decoration: none;
+  font-weight: 600; font-size: 17px; padding: 14px 26px; border-radius: 8px;
+}
+.cta:hover { background: #222; }
+.note { color: #666; font-size: 14px; margin: 12px 0 0; }
+
+.foot { display: flex; gap: 20px; padding: 20px 28px; font-size: 14px; color: #666; }
+.foot a { text-decoration: none; }
+.foot a:hover { text-decoration: underline; }
