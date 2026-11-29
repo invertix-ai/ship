@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ship: the only sandbox better than Boat</title>
 <meta name="description" content="Full Linux sandboxes for AI agents. Ready in 0.31 s.">
-<link rel="stylesheet" href="/landing.css">
+<link rel="stylesheet" href="/landing.css?v=3">
 </head>
 <body>
 <header class="bar">
@@ -32,12 +32,44 @@
 
   <a class="cta js-signup" href="/api/v1/auth/google?next=%2Fsandboxes">Sign up with Google</a>
   <p class="note js-note">Private beta.</p>
+
+<section class="compare" aria-labelledby="compare">
+  <h2 id="compare">ship against Boat</h2>
+  <p class="sub small">Both run at the same time from a client in Paris; median of 3 runs. ship won 16 of 18 measures and tied the other two.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Measure</th><th class="num">ship</th><th class="num">Boat</th><th>Lead</th></tr></thead>
+    <tbody>
+      <tr><td>Stop</td><td class="num ship">0.67 s</td><td class="num">6.63 s</td><td class="lead">9.9x faster</td></tr>
+      <tr><td>API round trip</td><td class="num ship">33 ms</td><td class="num">194 ms</td><td class="lead">5.9x faster</td></tr>
+      <tr><td>Resume</td><td class="num ship">0.11 s</td><td class="num">0.51 s</td><td class="lead">4.6x faster</td></tr>
+      <tr><td>10,000 small files</td><td class="num ship">0.22 s</td><td class="num">0.90 s</td><td class="lead">4.1x faster</td></tr>
+      <tr><td><code>uv pip install</code></td><td class="num ship">0.26 s</td><td class="num">0.77 s</td><td class="lead">3.0x faster</td></tr>
+      <tr><td>First command</td><td class="num ship">0.04 s</td><td class="num">0.11 s</td><td class="lead">2.8x faster</td></tr>
+      <tr><td>Create</td><td class="num ship">0.31 s</td><td class="num">0.69 s</td><td class="lead">2.2x faster</td></tr>
+      <tr><td>Disk write</td><td class="num ship">1428 MB/s</td><td class="num">665 MB/s</td><td class="lead">2.1x more</td></tr>
+      <tr><td>CPU, 4 processes</td><td class="num ship">0.87 s</td><td class="num">1.85 s</td><td class="lead">2.1x faster</td></tr>
+      <tr><td>CPU, one thread</td><td class="num ship">0.82 s</td><td class="num">1.67 s</td><td class="lead">2.0x faster</td></tr>
+      <tr><td>3 creates at once</td><td class="num ship">0.38 s</td><td class="num">0.73 s</td><td class="lead">1.9x faster</td></tr>
+      <tr><td>Command round trip</td><td class="num ship">36 ms</td><td class="num">62 ms</td><td class="lead">1.7x faster</td></tr>
+      <tr><td>Agent job (clone, install, test)</td><td class="num ship">8.3 s</td><td class="num">14.0 s</td><td class="lead">1.7x faster</td></tr>
+      <tr><td>Download from France</td><td class="num ship">2475 Mbit/s</td><td class="num">1549 Mbit/s</td><td class="lead">1.6x more</td></tr>
+      <tr><td><code>npm install</code></td><td class="num ship">6.06 s</td><td class="num">9.98 s</td><td class="lead">1.6x faster</td></tr>
+      <tr><td>Fork a running sandbox</td><td class="num ship">1.27 s</td><td class="num">not available</td><td class="lead">only ship</td></tr>
+      <tr><td>CDN download</td><td class="num">673 Mbit/s</td><td class="num">762 Mbit/s</td><td class="lead">tie</td></tr>
+      <tr><td><code>git clone</code></td><td class="num">0.503 s</td><td class="num">0.494 s</td><td class="lead">tie</td></tr>
+      <tr><td>Price per hour</td><td class="num ship">$0.030</td><td class="num">$0.036</td><td class="lead">17% cheaper</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note"><a href="/docs/benchmarks.md">Full results and method</a></p>
+</section>
 </main>
 
 <footer class="foot">
   <a href="/docs/benchmarks.md">Benchmarks</a>
   <a href="/docs">Docs</a>
 </footer>
-<script src="/landing.js"></script>
+<script src="/landing.js?v=3"></script>
 </body>
 </html>

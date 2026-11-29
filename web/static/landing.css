@@ -35,3 +35,15 @@ button {
 .foot { display: flex; gap: 20px; padding: 20px 28px; font-size: 14px; color: #666; }
 .foot a { text-decoration: none; }
 .foot a:hover { text-decoration: underline; }
+
+.compare { margin-top: 96px; }
+h2 { font-size: 32px; letter-spacing: -0.03em; margin: 0 0 8px; }
+.sub.small { font-size: 16px; margin-bottom: 24px; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th { text-align: left; font-weight: 600; padding: 10px 12px; border-bottom: 1.5px solid #000; }
+td { padding: 9px 12px; border-bottom: 1px solid #e5e5e5; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.ship { font-weight: 700; }
+td.lead { white-space: nowrap; }
+td code { font: 13.5px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
