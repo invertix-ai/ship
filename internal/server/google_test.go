@@ -125,9 +125,13 @@ func TestGoogleSignInDomain(t *testing.T) {
 
 	// Refused: other domain, consumer account claiming the domain, unverified, wrong audience.
 	for name, c := range map[string]map[string]any{
-		"other domain":  base("eve@example.com", "example.com"),
-		"no hd":         base("eve@invertix.ai", ""),
-		"unverified":    func() map[string]any { m := base("eve@invertix.ai", "invertix.ai"); m["email_verified"] = false; return m }(),
+		"other domain": base("eve@example.com", "example.com"),
+		"no hd":        base("eve@invertix.ai", ""),
+		"unverified": func() map[string]any {
+			m := base("eve@invertix.ai", "invertix.ai")
+			m["email_verified"] = false
+			return m
+		}(),
 		"wrong aud":     func() map[string]any { m := base("eve@invertix.ai", "invertix.ai"); m["aud"] = "other"; return m }(),
 		"expired token": func() map[string]any { m := base("eve@invertix.ai", "invertix.ai"); m["exp"] = 1; return m }(),
 	} {

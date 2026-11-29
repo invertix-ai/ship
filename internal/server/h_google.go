@@ -41,9 +41,9 @@ func (s *Server) handleAuthMethods(w http.ResponseWriter, r *http.Request) error
 	cfg := s.c.Config()
 	writeJSON(w, 200, map[string]any{
 		"ok": true, "type": "auth.methods",
-		"google":              cfg.Google.ClientID != "",
-		"restricted":          len(cfg.AllowedEmailDomains) > 0, // which domains is not public
-		"openSignup":          cfg.OpenSignup,
+		"google":     cfg.Google.ClientID != "",
+		"restricted": len(cfg.AllowedEmailDomains) > 0, // which domains is not public
+		"openSignup": cfg.OpenSignup,
 	})
 	return nil
 }
