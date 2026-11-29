@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/invertix-ai/ship/internal/agentclient"
@@ -98,6 +99,7 @@ func (c *Core) CommandHistory(ctx context.Context, sb *store.Sandbox, mode, q st
 				for i := range h.Commands {
 					h.Commands[i].SandboxID = sb.ID
 				}
+				h.Commands = ownCommands(sb, h.Commands)
 				return h, nil
 			}
 		}
@@ -119,7 +121,7 @@ func (c *Core) CommandHistory(ctx context.Context, sb *store.Sandbox, mode, q st
 	if err != nil {
 		return nil, err
 	}
-	out := &api.CommandHistoryResponse{Envelope: api.Envelope{OK: true, Type: "command.list"}, Commands: recs}
+	out := &api.CommandHistoryResponse{Envelope: api.Envelope{OK: true, Type: "command.list"}, Commands: ownCommands(sb, recs)}
 	if out.Commands == nil {
 		out.Commands = []api.CommandRecord{}
 	}
@@ -267,4 +269,21 @@ func (c *Core) importSnapshotHistory(ctx context.Context, sb *store.Sandbox) {
 		_ = c.st.PutCommand(ctx, &rec)
 	}
 	_ = c.st.KVPut(ctx, "history.imported", key, []byte("1"))
+}
+
+// ownCommands drops records that started before sb existed. A sandbox started from a warm
+// template is a copy of a machine that ran setup commands long before; those are not the
+// user's. Forks and starts from a saved snapshot keep the history of their source.
+func ownCommands(sb *store.Sandbox, recs []api.CommandRecord) []api.CommandRecord {
+	if sb.ForkedFrom != nil || sb.FromSnapshot != nil || sb.CreatedAt.IsZero() {
+		return recs
+	}
+	cut := sb.CreatedAt.Add(-5 * time.Second)
+	out := recs[:0]
+	for _, r := range recs {
+		if r.StartedAt.IsZero() || !r.StartedAt.Before(cut) {
+			out = append(out, r)
+		}
+	}
+	return out
 }

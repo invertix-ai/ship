@@ -322,7 +322,7 @@ func TestStoppedHistoryFromSnapshot(t *testing.T) {
 	ctx := context.Background()
 	id := create(t, e, api.CreateSandboxRequest{})
 	cl, _ := e.Core.AgentClient(ctx, id)
-	rec := `{"commandId":"cmd_pty","command":"vim","mode":"process","status":"running","startedAt":"2026-01-01T00:00:00Z"}`
+	rec := `{"commandId":"cmd_pty","command":"vim","mode":"process","status":"running","startedAt":"` + time.Now().UTC().Format(time.RFC3339) + `"}`
 	if _, err := cl.WriteFile(ctx, api.WriteFileRequest{Path: core.GuestHistoryDir + "/cmd_pty.json", Content: rec}); err != nil {
 		t.Fatal(err)
 	}

@@ -50,7 +50,7 @@ func (s *Server) handleAuthMethods(w http.ResponseWriter, r *http.Request) error
 
 func safeNext(next string) string {
 	if next == "" || next[0] != '/' || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
-		return "/sandboxes"
+		return "/playground"
 	}
 	return next
 }

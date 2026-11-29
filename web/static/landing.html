@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ship: the only sandbox better than Boat</title>
 <meta name="description" content="Full Linux sandboxes for AI agents. Ready in 0.31 s.">
-<link rel="stylesheet" href="/landing.css?v=3">
+<script>try { var t = localStorage.getItem('ship_theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
+<link rel="stylesheet" href="/landing.css?v=4">
 </head>
 <body>
 <header class="bar">
   <a class="logo" href="/">ship</a>
-  <a class="signin js-account" href="/signin">Sign in</a>
+  <div class="bar-right"><button class="theme-toggle" type="button"></button><a class="signin js-account" href="/signin">Sign in</a></div>
 </header>
 
 <main class="hero">
@@ -30,7 +31,7 @@
 4. Create a sandbox with `ship new` and run commands with `ship exec`.</pre>
   </div>
 
-  <a class="cta js-signup" href="/api/v1/auth/google?next=%2Fsandboxes">Sign up with Google</a>
+  <a class="cta js-signup" href="/api/v1/auth/google?next=%2Fplayground">Sign up with Google</a>
   <p class="note js-note">Private beta.</p>
 
 <section class="compare" aria-labelledby="compare">
@@ -70,6 +71,7 @@
   <a href="/docs/benchmarks.md">Benchmarks</a>
   <a href="/docs">Docs</a>
 </footer>
-<script src="/landing.js?v=3"></script>
+<script src="/theme.js?v=4"></script>
+<script src="/landing.js?v=4"></script>
 </body>
 </html>

@@ -36,10 +36,10 @@
   getJSON('/api/v1/me').then(function (me) {
     var who = me && me.user && (me.user.email || me.user.login);
     signup.textContent = 'Open the dashboard';
-    signup.href = '/sandboxes';
+    signup.href = '/playground';
     note.textContent = who ? 'Signed in as ' + who + '.' : '';
     account.textContent = 'Dashboard';
-    account.href = '/sandboxes';
+    account.href = '/playground';
   }).catch(function () {
     getJSON('/api/v1/auth/methods').then(function (m) {
       var restricted = !!(m && m.restricted);
