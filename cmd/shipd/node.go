@@ -18,6 +18,7 @@ import (
 
 	"github.com/invertix-ai/ship/internal/config"
 	"github.com/invertix-ai/ship/internal/core"
+	"github.com/invertix-ai/ship/internal/power"
 	"github.com/invertix-ai/ship/internal/runtime"
 	"github.com/invertix-ai/ship/internal/runtime/remote"
 )
@@ -206,7 +207,12 @@ func buildNodes(ctx context.Context, cfg *config.Config, log *slog.Logger) ([]co
 		dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		c, err := remote.Dial(dctx, o)
 		cancel()
-		if err != nil {
+		if err != nil && ref.OnDemand != nil {
+			log.Info("on-demand node is asleep; it powers on when a sandbox needs it", "node", ref.Name)
+			if c, err = remote.New(o); err != nil {
+				return nil, fmt.Errorf("nodes[%s]: %w", ref.Name, err)
+			}
+		} else if err != nil {
 			// A node that is down must not keep the control plane from starting: its
 			// sandboxes show as degraded and the client reconnects in the background.
 			log.Error("node unreachable at startup; retrying in the background", "node", ref.Name, "url", ref.URL, "err", err)
@@ -218,7 +224,16 @@ func buildNodes(ctx context.Context, cfg *config.Config, log *slog.Logger) ([]co
 			log.Info("node connected", "node", ref.Name, "driver", in.Driver, "version", in.Version,
 				"freeVCPU", in.Capacity.FreeVCPU, "freeMemoryMB", in.Capacity.FreeMemoryMB)
 		}
-		nodes = append(nodes, &core.LocalNode{NodeName: ref.Name, D: c})
+		var n core.Node = &core.LocalNode{NodeName: ref.Name, D: c}
+		if od := ref.OnDemand; od != nil {
+			p, err := power.New(ctx, od)
+			if err != nil {
+				return nil, fmt.Errorf("nodes[%s].onDemand: %w", ref.Name, err)
+			}
+			n = &core.OnDemandNode{Node: n, Power: p, IdleAfter: od.IdleAfter, StartTimeout: od.StartTimeout}
+			log.Info("on-demand node", "node", ref.Name, "provider", od.Provider, "idleAfter", n.(*core.OnDemandNode).IdleAfter)
+		}
+		nodes = append(nodes, n)
 	}
 	return nodes, nil
 }
@@ -230,6 +245,10 @@ func nodesDoctor(ctx context.Context, cfg *config.Config) bool {
 		dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		c, err := remote.Dial(dctx, remote.ClientOptions{Name: ref.Name, URL: ref.URL, Token: ref.Token, Fingerprint: ref.Fingerprint, Insecure: ref.Insecure})
 		cancel()
+		if err != nil && ref.OnDemand != nil {
+			check(true, "node "+ref.Name, "asleep (on-demand via "+ref.OnDemand.Provider+"); it powers on when a sandbox needs it")
+			continue
+		}
 		if err != nil {
 			ok = check(false, "node "+ref.Name, err.Error()) && ok
 			continue

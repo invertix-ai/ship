@@ -121,6 +121,7 @@ func (c *Core) Start(ctx context.Context) error {
 	c.loop("snapshots", c.cfg.Defaults.SnapshotInterval, c.periodicSnapshots)
 	c.loop("retention", 10*time.Minute, c.retention)
 	c.loop("deletions", 3*time.Second, c.processDeletions)
+	c.loop("ondemand", 30*time.Second, c.powerIdle)
 	return nil
 }
 

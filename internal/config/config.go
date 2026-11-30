@@ -183,6 +183,25 @@ type NodeRef struct {
 	Fingerprint string `yaml:"fingerprint"`
 	// Insecure allows http:// for nodes on a private encrypted network (WireGuard).
 	Insecure bool `yaml:"insecure"`
+	// OnDemand powers the node's host on when a sandbox needs it and off when idle.
+	OnDemand *OnDemand `yaml:"onDemand"`
+}
+
+// OnDemand describes how the control plane powers a node's host on and off. The host must
+// start `shipd node` at boot and keep its disks (and its address) across power cycles: on
+// EC2, use the private IP in the node URL, which stays the same across stop and start.
+type OnDemand struct {
+	// Provider is "ec2" (InstanceID, Region; credentials from the usual AWS chain: the
+	// instance role, env or ~/.aws) or "command" (PowerOn and PowerOff run with sh -c).
+	Provider   string `yaml:"provider"`
+	InstanceID string `yaml:"instanceId"`
+	Region     string `yaml:"region"`
+	PowerOn    string `yaml:"powerOn"`
+	PowerOff   string `yaml:"powerOff"`
+	// IdleAfter powers the host off after this long without machines (default 15m).
+	IdleAfter time.Duration `yaml:"idleAfter"`
+	// StartTimeout is how long a boot waits for the host to answer (default 5m).
+	StartTimeout time.Duration `yaml:"startTimeout"`
 }
 
 // NodeServer configures a node host (`shipd node`).
@@ -506,6 +525,23 @@ func (c *Config) Validate() error {
 		}
 		if n.Token == "" {
 			return fmt.Errorf("config: nodes[%s]: token or tokenFile is required", n.Name)
+		}
+		if od := n.OnDemand; od != nil {
+			switch od.Provider {
+			case "ec2":
+				if od.InstanceID == "" {
+					return fmt.Errorf("config: nodes[%s].onDemand: instanceId is required for provider ec2", n.Name)
+				}
+			case "command":
+				if od.PowerOn == "" || od.PowerOff == "" {
+					return fmt.Errorf("config: nodes[%s].onDemand: powerOn and powerOff are required for provider command", n.Name)
+				}
+			default:
+				return fmt.Errorf("config: nodes[%s].onDemand.provider %q: want ec2 or command", n.Name, od.Provider)
+			}
+			if od.IdleAfter < 0 || od.StartTimeout < 0 {
+				return fmt.Errorf("config: nodes[%s].onDemand: idleAfter and startTimeout must not be negative", n.Name)
+			}
 		}
 	}
 	for name, p := range c.Plans {

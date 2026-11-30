@@ -106,6 +106,9 @@ func (c *Core) boot(ctx context.Context, id string, mode bootMode, src runtime.S
 	sz := c.size(sb.Type)
 	t0 := time.Now()
 	node, err := c.sched.Place(ctx, id, sz, sb.Node)
+	if errors.Is(err, runtime.ErrNoCapacity) && c.wakeFor(ctx, sb.Node) {
+		node, err = c.sched.Place(ctx, id, sz, sb.Node)
+	}
 	if err != nil {
 		return err
 	}
@@ -875,6 +878,7 @@ func (c *Core) deleteSandboxData(ctx context.Context, id string) error {
 	_ = c.st.CloseUsage(ctx, id, c.now())
 	c.dropClient(id)
 	c.rawPort.release(id)
+	c.wakeNode(ctx, sb.Node)
 	if d, err := c.driverFor(sb); err == nil {
 		if err := d.Destroy(ctx, id); err != nil && !errors.Is(err, runtime.ErrNotFound) {
 			return fmt.Errorf("destroy: %w", err)
@@ -906,6 +910,7 @@ func (c *Core) deleteSandboxData(ctx context.Context, id string) error {
 
 // purgeData removes the disk and snapshots but keeps the record (ZDR, retention).
 func (c *Core) purgeData(ctx context.Context, sb *store.Sandbox, reason string) {
+	c.wakeNode(ctx, sb.Node)
 	if d, err := c.driverFor(sb); err == nil {
 		_ = d.Destroy(ctx, sb.ID)
 		if err := d.DeleteDisk(ctx, sb.ID); err != nil && !errors.Is(err, runtime.ErrNotFound) {

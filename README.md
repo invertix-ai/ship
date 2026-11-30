@@ -59,7 +59,9 @@ curl -fsSL https://raw.githubusercontent.com/invertix-ai/ship/main/deploy/instal
 
 When one server is full, add hosts as nodes. Each runs `shipd node`; the control plane lists
 them under `nodes:` and places sandboxes across them (`placement: spread` or `pack`). Clients
-do not change. See [docs/multi-node.md](docs/multi-node.md):
+do not change. Nodes can be on-demand: the control plane powers an EC2 instance on when a
+sandbox needs it and off when it is idle, so you pay for the big host only while sandboxes run.
+See [docs/multi-node.md](docs/multi-node.md):
 
 ```bash
 # on the new host

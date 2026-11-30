@@ -105,3 +105,34 @@ func TestPlanGuardsFromYAML(t *testing.T) {
 		t.Fatal("bad egress mode accepted")
 	}
 }
+
+func TestOnDemandNodeFromYAML(t *testing.T) {
+	dir := t.TempDir()
+	p := dir + "/shipd.yaml"
+	write := func(nodes string) {
+		t.Helper()
+		yml := "dataDir: " + dir + "\ndriver: none\nnodes:\n  - name: n1\n    url: https://10.0.0.5:7070\n    token: shipnode_x\n" + nodes
+		if err := os.WriteFile(p, []byte(yml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("    onDemand: {provider: ec2, instanceId: i-123, region: us-east-1, idleAfter: 20m}\n")
+	c, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	od := c.Nodes[0].OnDemand
+	if od == nil || od.Provider != "ec2" || od.InstanceID != "i-123" || od.IdleAfter != 20*time.Minute {
+		t.Fatalf("onDemand %+v", od)
+	}
+	for _, bad := range []string{
+		"    onDemand: {provider: ec2}\n",
+		"    onDemand: {provider: command, powerOn: x}\n",
+		"    onDemand: {provider: gcp}\n",
+	} {
+		write(bad)
+		if _, err := Load(p); err == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+}

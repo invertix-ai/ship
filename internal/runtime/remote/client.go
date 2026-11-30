@@ -526,3 +526,10 @@ var (
 	_ runtime.Prewarmer  = (*Client)(nil)
 	_ runtime.CPUSampler = (*Client)(nil)
 )
+
+// Ping asks the node for its info now (not from the heartbeat cache) and reports whether
+// it answered. On success the client counts the node as up again at once.
+func (c *Client) Ping(ctx context.Context) error {
+	_, err := c.refresh(ctx)
+	return err
+}

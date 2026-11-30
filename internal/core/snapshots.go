@@ -171,6 +171,7 @@ func (c *Core) deleteSnapshotData(ctx context.Context, id string) error {
 	}
 	sb, err := c.st.GetSandbox(ctx, sn.SandboxID)
 	if err == nil {
+		c.wakeNode(ctx, sb.Node)
 		if d, err := c.driverFor(sb); err == nil {
 			if err := d.DeleteSnapshot(ctx, sn.Ref); err != nil && !errors.Is(err, runtime.ErrNotFound) {
 				return err

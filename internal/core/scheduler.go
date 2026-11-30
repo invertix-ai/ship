@@ -124,6 +124,9 @@ func (s *Scheduler) Place(ctx context.Context, sandboxID string, sz runtime.Size
 	}
 	var cands []cand
 	for _, n := range s.nodes {
+		if od, ok := n.(*OnDemandNode); ok && od.isOff() {
+			continue
+		}
 		c, err := s.free(ctx, n)
 		if err != nil || !fits(c, sz) {
 			continue
@@ -163,7 +166,8 @@ func (s *Scheduler) Place(ctx context.Context, sandboxID string, sz runtime.Size
 	return cands[0].n, nil
 }
 
-// HasCapacity reports whether some node could take size now (failFast checks).
+// HasCapacity reports whether some node could take size now (failFast checks). A sleeping
+// on-demand node counts: a boot wakes it.
 func (s *Scheduler) HasCapacity(ctx context.Context, sz runtime.Size, prefer string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -171,7 +175,11 @@ func (s *Scheduler) HasCapacity(ctx context.Context, sz runtime.Size, prefer str
 		if prefer != "" && n.Name() != prefer {
 			continue
 		}
-		if c, err := s.free(ctx, n); err == nil && fits(c, sz) {
+		c, err := s.free(ctx, n)
+		if err == nil && fits(c, sz) {
+			return true
+		}
+		if od, ok := n.(*OnDemandNode); ok && (err != nil || od.isOff()) {
 			return true
 		}
 	}

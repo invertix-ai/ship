@@ -65,6 +65,13 @@ Last updated 2026-11-28.
   dies, certificate pin and token rejection. Not yet run with Cloud Hypervisor on two real
   hosts.
 
+* On-demand nodes (2026-11-29): `core.OnDemandNode` and `internal/power` (EC2 Query API with
+  SigV4, or shell commands). Tested with a remote node behind real TLS that is powered off and
+  on at the same address (`TestOnDemandNode`): a create wakes it, it powers off when idle and
+  not while busy, a resume wakes it and finds its disk, a delete wakes it to remove the data.
+  The EC2 state handling (start after a stop in progress, terminated, API errors, signing) is
+  tested against a fake EC2 endpoint. Not yet run against a real EC2 instance.
+
 * Control plane: every route, limits and 429s, idempotency, scoped and sandbox-bound keys,
   environments and upgrades, webhooks signing and retries, OpenTelemetry export, agent
   self-signup, sessions, data retention.

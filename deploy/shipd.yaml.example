@@ -62,6 +62,11 @@ driverOptions:
 #     url: https://203.0.113.20:7070
 #     tokenFile: /etc/ship/nodes/fsn1-node2.token
 #     fingerprint: sha256:...
+#     onDemand:                          # power the host on when needed, off when idle
+#       provider: ec2                    # ec2 | command
+#       instanceId: i-0123456789abcdef0
+#       region: us-east-1
+#       idleAfter: 15m
 
 # Terms, acceptable use and abuse contact served at /terms, /acceptable-use and /abuse.
 legal:
